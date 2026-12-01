@@ -533,9 +533,10 @@ function vSchedule(){
     if (dOff && !b0) continue;
     if (!b0) {   // 앞에서 시작한 수업이 이어지는 칸
       const cov = list.find(x => active(x) && toMin(x.time) < toMin(tm) && toMin(x.time) + lenOf(d, x) > toMin(tm));
-      if (cov) { h += `<div class="slot"><div class="t" style="opacity:.5">${tm}</div><div class="cont" style="flex:1;border-left:4px solid var(--acc);border-radius:0 12px 12px 0;background:var(--acc-soft);padding:8px 12px;color:var(--sub);font-size:13px" role="button" data-act="booking" data-id="${cov.id}">↑ ${esc(mname(cov.memberId))} 수업 이어서 (~${fromMin(toMin(cov.time)+lenOf(d,cov))})</div></div>`; continue; }
+      if (cov) continue;   // 앞 수업이 이어지는 칸은 그 수업 칸에 합쳐서 보여요
     }
-    h += `<div class="slot"><div class="t">${tm}</div>`;
+    const lenB = b0 ? lenOf(d, b0) : 0, multi = b0 && toMin(tm) < eveStart(d) && lenB > 30;
+    h += `<div class="slot"><div class="t">${tm}${multi ? `<div style="font-size:12px;font-weight:600;color:var(--sub);margin-top:2px">~${fromMin(toMin(tm) + lenB)}</div>` : ''}</div>`;
     if (b0){ h += `<div class="stack">`; for (const b of bs){
       const m = S.members[b.memberId];
       const rem = m ? `남은 ${m.remaining??0}회` : '';
