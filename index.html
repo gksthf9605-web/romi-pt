@@ -300,11 +300,15 @@ function vBook(){
   if (v.max) h += `<div class="wk">${md(mondayOf(d.date))} 주 예약 ${wc}/${v.max}회${wc>=v.max?' · 이 주는 다 찼어요':''}</div>`;
   if (v.max && wc >= v.max && !M.moving) h += `<div class="note">이번 주 ${v.max}회 예약을 다 하셨어요. <b>추가 수업을 원하시면 트레이너에게 문의해 주세요.</b></div>`;
   if (d.off) h += `<div class="banner">${esc(d.off==='휴무 요일'?'휴무':d.off)} · 예약을 받지 않는 날이에요.</div>`;
+  else if (d.fix) h += `<div class="note">📌 이 날은 스케줄이 확정됐어요. 예약·변경이 필요하면 트레이너에게 문의해 주세요.</div>`;
   else if (!d.slots.length) h += `<div class="empty">남은 시간이 없어요.</div>`;
   h += d.slots.map(s => {
     if (s.st === 'mine') return `<div class="slot mine"><div class="t">${s.time}</div><div class="s">내 예약 ✓</div></div>`;
-    if (s.st === 'blocked') return s.hide ? `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div></div>`
-      : `<div class="slot taken"><div class="t">${s.time}</div><div class="s">🔒 ${esc(s.label || '회의')}</div></div>`;
+    if (s.fix && s.st !== 'mine') return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div></div>`;
+    if (s.st === 'blocked') return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div><div class="acts">
+      ${M.moving ? '' : `<button class="btn sm" data-act="swapask" data-t="${s.time}">변경 요청</button>`}
+      ${M.moving ? '' : s.iWait ? `<button class="btn sm" data-act="unwaitslot" data-t="${s.time}">대기 취소</button>` : `<button class="btn sm" data-act="wait" data-t="${s.time}">대기</button>`}
+      </div></div>`;
     if (s.st === 'free') return `<div class="slot"><div class="t">${s.time}</div><div class="s">예약 가능</div>
       <button class="btn pri sm" data-act="pick" data-t="${s.time}">${M.moving?'여기로 옮기기':'예약하기'}</button></div>`;
     return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div><div class="acts">
@@ -328,23 +332,29 @@ function vMine(){
   }
   const fw = v.waits.filter(w => w.free);
   if (fw.length) h += `<div class="sec">자리가 났어요!</div>` + fw.map(w => `<div class="card"><b>${when(w.date,w.time)}</b> 대기하신 자리가 비었어요.
-      <div class="row"><button class="btn" data-act="unwait" data-id="${w.id}">대기 취소</button><button class="btn pri" data-act="bookwait" data-d="${w.date}" data-t="${w.time}">지금 예약하기</button></div></div>`).join('');
+      <div class="row"><button class="btn" data-act="unwait" data-id="${w.id}">대기 취소</button>${w.move?`<button class="btn pri" data-act="movewait" data-id="${w.move}" data-d="${w.date}" data-t="${w.time}">여기로 옮기기</button>`:`<button class="btn pri" data-act="bookwait" data-d="${w.date}" data-t="${w.time}">지금 예약하기</button>`}</div></div>`).join('');
   h += `<div class="sec">내 수업 가능 시간</div><div class="card">${v.me.avail ? esc(availText(v.me.avail)) : '<span class="sub">아직 입력하지 않았어요.</span>'}<div class="row"><button class="btn" data-act="editavail">${v.me.avail?'수정':'입력하기'}</button></div></div>`;
   h += `<div class="sec">다가오는 수업</div>`;
   h += v.mine.length ? v.mine.map(b => `<div class="card"><b>${when(b.date,b.time)}</b>${b.fixed?'<span class="chip">매주 고정</span>':''}
-      ${b.changeable ? `<div class="row"><button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button><button class="btn" data-act="move" data-id="${b.id}">시간 변경</button></div>`
+      ${b.fixDay ? `<span class="chip">변경 불가</span>${b.cancelReq ? `<div class="hint">취소 희망을 보냈어요. 트레이너가 확인하고 연락드려요.</div>` : `<div class="hint">스케줄이 확정된 날이라 변경할 수 없어요.</div><div class="row"><button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button></div>`}`
+      : b.changeable ? `<div class="row"><button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button><button class="btn" data-act="move" data-id="${b.id}">시간 변경</button></div>`
         : `<div class="hint">수업 ${v.cutoff}시간 전부터는 여기서 바꿀 수 없어요. 트레이너에게 연락해 주세요.</div>`}</div>`).join('')
     : `<div class="empty">예약된 수업이 없어요.<br><button class="btn pri" style="margin-top:10px" data-act="tab" data-t="book">예약하러 가기</button></div>`;
-  const ww = v.waits.filter(w => !w.free);
+  const ww = v.waits.filter(w => !w.free && !w.req);
   if (ww.length) h += `<div class="sec">대기 중</div>` + ww.map(w => `<div class="card"><b>${when(w.date,w.time)}</b> <span class="chip w">대기</span>
       <div class="hint">자리가 나면 여기에 '자리가 났어요'로 떠요.</div><div class="row"><button class="btn" data-act="unwait" data-id="${w.id}">대기 취소</button></div></div>`).join('');
-  if (v.swapsOut.length) h += `<div class="sec">보낸 변경 요청</div>` + v.swapsOut.map(w => `<div class="card">
+  const rqs = v.waits.filter(w => !w.free && w.req);
+  if (v.swapsOut.length || rqs.length) h += `<div class="sec">보낸 변경 요청</div>` + rqs.map(w => `<div class="card">
+      ${w.fromDate ? `내 <b>${when(w.fromDate,w.fromTime)}</b> ↔ ` : ''}<b>${when(w.date,w.time)}</b>
+      <span class="chip">기다리는 중</span>
+      <div class="hint">상대 회원님이 이 페이지를 열어야 요청을 볼 수 있어요.</div><div class="row"><button class="btn" data-act="unwait" data-id="${w.id}">요청 취소</button></div></div>`).join('') + v.swapsOut.map(w => `<div class="card">
       내 <b>${when(w.myDate,w.myTime)}</b> ↔ <b>${when(w.wantDate,w.wantTime)}</b>
       <span class="chip ${w.status==='declined'?'w':''}">${w.status==='pending'?'기다리는 중':w.status==='accepted'?'변경 완료':'거절됨'}</span>
       ${w.status==='pending'?`<div class="hint">상대 회원님이 이 페이지를 열어야 요청을 볼 수 있어요.</div><div class="row"><button class="btn" data-act="swapcancel" data-id="${w.id}">요청 취소</button></div>`:''}</div>`).join('');
   return h;
 }
 
+function blkNow(t){ const d = M.v && M.v.days.find(x => x.date === M.day); return !!(d && d.slots.some(x => x.time === t && x.st === 'blocked')); }
 function reregHidden(){ try { return localStorage.getItem('pt_rereg' + PT.sfx); } catch (e) { return null; } }
 /* ---------- 동작 ---------- */
 const H = {
@@ -442,6 +452,13 @@ const H = {
   },
   move(el){ const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return; M.moving = b; M.tab = 'book'; render(); window.scrollTo(0,0); },
   stopmove(){ M.moving = null; render(); },
+  cancelreq(el){
+    const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return;
+    openSheet(`<h3>취소 희망</h3><div class="sub"><b>${when(b.date,b.time)}</b> 수업 취소를 원하신다고 트레이너에게 알려 드려요. 트레이너가 확인하고 연락드려요.</div>
+      <div class="hint">보내기만 해서는 아직 취소된 게 아니에요.</div>
+      <div class="row"><button class="btn" data-act="close">아니요</button><button class="btn pri" data-act="docancelreq" data-id="${b.id}">보내기</button></div>`);
+  },
+  async docancelreq(el){ closeSheet(); const v = await act('memberCancelReq', el.dataset.id); if (v) toast('트레이너에게 취소 희망을 보냈어요'); },
   cancel(el){
     const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return;
     openSheet(`<h3>수업을 취소할까요?</h3><div class="sub"><b>${when(b.date,b.time)}</b>${b.fixed?' · 고정 수업은 이번 한 번만 취소돼요':''}</div>
@@ -454,8 +471,8 @@ const H = {
       <div class="row"><button class="btn" data-act="close">아니요</button><button class="btn pri" data-act="dowait" data-t="${el.dataset.t}">대기 신청</button></div>`);
   },
   async dowait(el){ closeSheet(); const v = await act('memberWait', M.day, el.dataset.t); if (v) toast('대기에 올렸어요'); },
-  async unwaitslot(el){ const w = M.v.waits.find(x => x.date === M.day && x.time === el.dataset.t); if (w) { const v = await act('memberUnwait', w.id); if (v) toast('대기를 취소했어요'); } },
-  async unwait(el){ const v = await act('memberUnwait', el.dataset.id); if (v) toast('대기를 취소했어요'); },
+  async unwaitslot(el){ const w = M.v.waits.find(x => x.date === M.day && x.time === el.dataset.t && !x.req); if (w) { const v = await act('memberUnwait', w.id); if (v) toast('대기를 취소했어요'); } },
+  async unwait(el){ const w = M.v.waits.find(x => x.id === el.dataset.id); const v = await act('memberUnwait', el.dataset.id); if (v) toast(w && w.req ? '요청을 취소했어요' : '대기를 취소했어요'); },
   swapask(el){
     const t = el.dataset.t, opts = M.v.mine.filter(b => !b.fixed && b.changeable);
     if (!opts.length) return openSheet(`<h3>변경 요청</h3><div class="sub">변경 요청은 <b>내 예약과 이 시간을 맞바꾸는</b> 기능이에요. 먼저 다른 시간에 예약을 하나 잡은 뒤 요청해 주세요. 이 시간만 원하시면 '대기'를 눌러 주세요.</div><div class="row"><button class="btn pri" data-act="close">확인</button></div>`);
@@ -465,9 +482,13 @@ const H = {
       <div class="hint">상대 회원님이 수락하면 바로 바뀌어요. 회원님 이름은 상대에게 보이지 않아요. 상대 회원님이 이 페이지를 열어야 요청을 볼 수 있어요.</div>
       <div class="row"><button class="btn" data-act="close">아니요</button><button class="btn pri" data-act="doswap" data-t="${t}">요청 보내기</button></div>`);
   },
+  async movewait(el){
+    const v = await act('memberMove', el.dataset.id, el.dataset.d, el.dataset.t);
+    if (v) toast(`${when(el.dataset.d, el.dataset.t)}로 옮겼어요`);
+  },
   async doswap(el){
     const g = document.querySelector('input[name="give"]:checked'); if (!g) return;
-    closeSheet(); const v = await act('memberSwapRequest', g.value, M.day, el.dataset.t);
+    closeSheet(); const v = await act(blkNow(el.dataset.t) ? 'memberBlockReq' : 'memberSwapRequest', g.value, M.day, el.dataset.t);
     if (v) toast('변경 요청을 보냈어요. 상대 회원님이 수락하면 바로 바뀌어요');
   },
   editavail(){ openSheet(`<h3>수업 가능한 시간</h3><div class="sub">가능한 칸을 모두 눌러 주세요.</div>${availGrid(M.v.me.avail)}<div class="row"><button class="btn" data-act="close">닫기</button><button class="btn pri" data-act="saveavail">저장</button></div>`); },
