@@ -86,6 +86,15 @@ nav.tabs button span{display:block;font-size:18px;margin-bottom:2px}
 .slot{display:flex;gap:10px;align-items:stretch;margin-bottom:7px}
 .slot .t{width:50px;flex:none;font-size:13px;font-weight:700;color:var(--sub);padding-top:13px;text-align:right}
 .slot .empty{flex:1;border:1.5px dashed var(--line);background:transparent;border-radius:12px;padding:12px;text-align:left;color:var(--mute);font-size:14px}
+/* 낮 30분 칸: 빈칸·25분 수업은 얇게, 60분 수업은 얇은 칸 두 개 높이 */
+.slot.thin .t,.slot.two .t{padding-top:8px}
+.slot.thin .empty{padding:5px 12px;min-height:34px;box-sizing:border-box;border-radius:10px}
+.slot.thin .bk{padding:5px 12px;min-height:34px;box-sizing:border-box}
+.slot.thin .bk .m{display:none}
+.slot.thin .bk .mi{font-size:12.5px;font-weight:500;color:var(--sub);margin-left:8px}
+.slot.two .t{position:relative}
+.slot.two .bk{min-height:75px;box-sizing:border-box}
+.slot.two .t .t2{position:absolute;right:0;top:49px}
 .slot .empty.past{opacity:.4}
 .bk{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:left;border-left:5px solid var(--acc)}
 .bk{cursor:pointer}
@@ -536,8 +545,9 @@ function vSchedule(){
       const cov = list.find(x => active(x) && toMin(x.time) < toMin(tm) && toMin(x.time) + lenOf(d, x) > toMin(tm));
       if (cov) continue;   // 앞 수업이 이어지는 칸은 그 수업 칸에 합쳐서 보여요
     }
-    const lenB = b0 ? lenOf(d, b0) : 0, multi = b0 && toMin(tm) < eveStart(d) && lenB > 30;
-    h += `<div class="slot"><div class="t">${tm}${multi ? `<div style="font-size:12px;font-weight:600;color:var(--sub);margin-top:2px">~${fromMin(toMin(tm) + lenB)}</div>` : ''}</div>`;
+    const day30 = toMin(tm) < eveStart(d), lenB = b0 ? lenOf(d, b0) : 0;
+    const rowCls = !day30 ? '' : !b0 ? 'thin' : (bs.length === 1 && lenB > 30) ? 'two' : bs.every(x => x.half) ? 'thin' : '';
+    h += `<div class="slot ${rowCls}"><div class="t">${tm}${rowCls === 'two' ? `<div class="t2">${fromMin(toMin(tm) + 30)}</div>` : ''}</div>`;
     if (b0){ h += `<div class="stack">`; for (const b of bs){
       const m = S.members[b.memberId];
       const rem = m ? `남은 ${m.remaining??0}회` : '';
@@ -548,7 +558,7 @@ function vSchedule(){
       const FBL = { good:'😊 좋았어요', hard:'😮‍💨 힘들었어요', pain:'🤕 아픈 곳 있었어요' };
       const CDL = { good:'😊 컨디션 좋음', tired:'😪 피곤함', pain:'🤕 아픈 곳 있음' };
       h += `<div class="bk s-${b.status}" role="button" tabindex="0" data-act="booking" data-id="${b.id}">
-        <div class="n">${esc(mname(b.memberId))}<span class="chip c-${b.status}">${ST[b.status]?.l||''}</span>${qd?`<button class="qd" data-act="quickdone" data-id="${b.id}">✅ 완료</button>`:''}${ex}${b.half?'<span class="chip">25분</span>':''}${active(b) && (overlapOf(d, tm, b.id, null, null, b.half ? HALF : 0) ? '<span class="chip c-noshow">⚠️ 시간 겹침</span>' : !(rawGrid(d).includes(tm) || halfSlot(d, tm)) ? '<span class="chip c-late">⚠️ 시간표 밖</span>' : '')}${b.fb?`<span class="chip c-done">${FBL[b.fb]||''}</span>`:''}${b.cond && b.status==='booked'?`<span class="chip ${b.cond==='pain'?'c-noshow':b.cond==='tired'?'c-late':'c-done'}">${CDL[b.cond]||''}</span>`:''}${b.cancelReq&&b.status==='booked'?'<span class="chip c-noshow">🙋 취소 희망</span>':''}${b.reminded&&b.status==='booked'?'<span class="chip c-done">알림✓</span>':''}${waitsAt(d,tm).length?`<span class="chip c-wait">대기 ${waitsAt(d,tm).length}</span>`:''}</div>
+        <div class="n">${esc(mname(b.memberId))}<span class="chip c-${b.status}">${ST[b.status]?.l||''}</span>${qd?`<button class="qd" data-act="quickdone" data-id="${b.id}">✅ 완료</button>`:''}${ex}${b.half?'<span class="chip">25분</span>':''}${active(b) && (overlapOf(d, tm, b.id, null, null, b.half ? HALF : 0) ? '<span class="chip c-noshow">⚠️ 시간 겹침</span>' : !(rawGrid(d).includes(tm) || halfSlot(d, tm)) ? '<span class="chip c-late">⚠️ 시간표 밖</span>' : '')}${b.fb?`<span class="chip c-done">${FBL[b.fb]||''}</span>`:''}${b.cond && b.status==='booked'?`<span class="chip ${b.cond==='pain'?'c-noshow':b.cond==='tired'?'c-late':'c-done'}">${CDL[b.cond]||''}</span>`:''}${b.cancelReq&&b.status==='booked'?'<span class="chip c-noshow">🙋 취소 희망</span>':''}${b.reminded&&b.status==='booked'?'<span class="chip c-done">알림✓</span>':''}${waitsAt(d,tm).length?`<span class="chip c-wait">대기 ${waitsAt(d,tm).length}</span>`:''}${rowCls==='thin'&&rem?`<span class="mi">${rem}</span>`:''}</div>
         <div class="m">${rem}${b.note?' · '+esc(b.note):''}${b.virtual?' · 매주 고정':''}</div></div>`;
     } h += `</div>`; } else {
       const wn = waitsAt(d,tm).length, bl = blockedAt(d, tm);
