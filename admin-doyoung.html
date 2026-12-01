@@ -87,14 +87,15 @@ nav.tabs button span{display:block;font-size:18px;margin-bottom:2px}
 .slot .t{width:50px;flex:none;font-size:13px;font-weight:700;color:var(--sub);padding-top:13px;text-align:right}
 .slot .empty{flex:1;border:1.5px dashed var(--line);background:transparent;border-radius:12px;padding:12px;text-align:left;color:var(--mute);font-size:14px}
 /* 낮 30분 칸: 빈칸·25분 수업은 얇게, 60분 수업은 얇은 칸 두 개 높이 */
-.slot.thin .t,.slot.two .t{padding-top:8px}
+.slot{margin-bottom:12px}
+.slot .t,.slot.thin .t,.slot.two .t{padding-top:1px;line-height:1.1}
 .slot.thin .empty{padding:5px 12px;min-height:34px;box-sizing:border-box;border-radius:10px}
 .slot.thin .bk{padding:5px 12px;min-height:34px;box-sizing:border-box}
 .slot.thin .bk .m{display:none}
 .slot.thin .bk .mi{font-size:12.5px;font-weight:500;color:var(--sub);margin-left:8px}
 .slot.two .t{position:relative}
-.slot.two .bk{min-height:75px;box-sizing:border-box}
-.slot.two .t .t2{position:absolute;right:0;top:49px}
+.slot.two .bk{min-height:80px;box-sizing:border-box}
+.slot.two .t .t2{position:absolute;right:0;top:47px}
 .slot .empty.past{opacity:.4}
 .bk{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:left;border-left:5px solid var(--acc)}
 .bk{cursor:pointer}
