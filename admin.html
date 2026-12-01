@@ -252,32 +252,24 @@ function rawGrid(d){
   const u1 = Math.max(10, Number(s.unit)||60), u2 = Math.max(10, Number(s.unit2)||50);
   const st = splitOf(d);
   const split = s.splitOn ? Math.min(Math.max(toMin(st), open), close) : close;
-  const ev = (s.splitOn && d && (s.dateEve||{})[d]) ? Math.max(split, Math.min(toMin(s.dateEve[d]), close)) : split;
-  const step = s.halfStep ? 30 : u1, cross = s.halfStep && s.splitOn && split < close ? 30 : 0;
-  for (let m = open; m < ev; m += step) if (m + u1 <= ev || (cross && m < split && m + u1 <= split + cross)) out.push(fromMin(m));
+  for (let m = open; m + u1 <= split; m += u1) out.push(fromMin(m));
   if (s.splitOn) {
     const ext = ((s.dateExt||{})[d]) || [];
     let n = 0; for (let m = split; m + u2 <= close; m += u2) n++;
-    for (let i = 0, m = ev; i < n; i++) { out.push(fromMin(m)); m += u2 + (ext.includes(i) ? 10 : 0); }
+    for (let i = 0, m = split; i < n; i++) { out.push(fromMin(m)); m += u2 + (ext.includes(i) ? 10 : 0); }
   }
   return out;
 }
 function withS(over, fn){ const keep = S.settings; S.settings = { ...keep, ...over }; try { return fn(); } finally { S.settings = keep; } }
-function eveMin(d){ const s = S.settings; if (!s.splitOn || (s.weekendOn && isWeekend(d))) return Infinity; const sp = toMin(splitOf(d)), e = (s.dateEve||{})[d]; return e ? Math.max(sp, toMin(e)) : sp; }
 function fixedTime(d, t){
-  if ((S.settings.dateEve||{})[d]) {
-    const t0 = withS({ dateEve:{} }, () => fixedTime(d, t)), i = withS({ dateEve:{} }, () => rawGrid(d).filter(x => toMin(x) >= eveMin(d))).indexOf(t0), l1 = rawGrid(d).filter(x => toMin(x) >= eveMin(d));
-    if (i >= 0 && l1[i]) return l1[i];
-    if (i < 0) return t0;
-  }
   const g = rawGrid(d);
-  if (!g.length || g.includes(t) || !withS({ dateSplit:{}, dateExt:{}, dateOpen:{}, dateEve:{} }, () => rawGrid(d)).includes(t)) return t;
+  if (!g.length || g.includes(t) || !withS({ dateSplit:{}, dateExt:{}, dateOpen:{} }, () => rawGrid(d)).includes(t)) return t;
   return g.slice().sort((x,y)=>(Math.abs(toMin(x)-toMin(t)) - Math.abs(toMin(y)-toMin(t))) || (toMin(y)-toMin(x)))[0];
 }
 /* 이 날 50분 수업 중 몇 번째인지 (+10분 버튼용), 아니면 -1 */
 function eveIdx(d, t){
   const s = S.settings; if (!s.splitOn || (s.weekendOn && isWeekend(d))) return -1;
-  const sp = eveMin(d);
+  const sp = toMin(splitOf(d));
   return rawGrid(d).filter(x => toMin(x) >= sp).indexOf(t);
 }
 const blockedList = () => (Array.isArray(S.settings.blockedSlots) ? S.settings.blockedSlots : []).map(x => { const p = String(x).split('|'), k = p[0].split('-'); return { dow:Number(k[0]), time:k[1], label:(p[1]||'').trim() || '회의', hide:p[2]==='1' }; });
@@ -372,7 +364,7 @@ function fixedOn(d){
   for (const f of Object.values(S.fixed)){
     if (Number(f.dow)!==dow(d) || d < (f.startDate||'') || !S.members[f.memberId]) continue;
     if (Object.values(S.bookings).some(b => b.fixedId===f.id && b.fixedDate===d)) continue;
-    const v = { id:`fx_${f.id}_${d}`, virtual:true, fixedId:f.id, fixedDate:d, memberId:f.memberId, date:d, time:fixedTime(d, f.time), status:'booked', deducted:false, reminded:false, note:'' };
+    const v = { id:`fx_${f.id}_${d}`, virtual:true, fixedId:f.id, fixedDate:d, memberId:f.memberId, date:d, time:fixedTime(d, f.time), status:'booked', deducted:false, reminded:false, note:'', ...(S.members[f.memberId]?.half ? { half:true } : {}) };
     S.vmap[v.id] = v; out.push(v);
   }
   return out;
@@ -381,35 +373,42 @@ const getB = id => S.bookings[id] || S.vmap[id];
 const onDate = d => Object.values(S.bookings).filter(b => b.date === d).concat(fixedOn(d));
 function durAt(d, t){
   const s = S.settings, u1 = Math.max(10, Number(s.unit)||60), u2 = Math.max(10, Number(s.unit2)||50);
-  if (!s.splitOn || (s.weekendOn && isWeekend(d)) || toMin(t) < eveMin(d)) return u1;
+  if (!s.splitOn || (s.weekendOn && isWeekend(d)) || toMin(t) < toMin(splitOf(d))) return u1;
   const i = eveIdx(d, t); return u2 + (i >= 0 && (((s.dateExt||{})[d])||[]).includes(i) ? 10 : 0);
 }
-/* 같은 시간뿐 아니라 수업 시간이 조금이라도 겹치는 수업 */
-const crossEve = (d, t) => !!S.settings.halfStep && toMin(t) < eveMin(d) && toMin(t) + durAt(d, t) > eveMin(d);
-const overlapOf = (d, t, except, list, skip) => (list || onDate(d)).find(x => { if (x.id===except || !active(x) || (skip && skip.has(x))) return false;
-  if (crossEve(d, t) && toMin(x.time) >= eveMin(d)) return false;
-  const a = toMin(t), ae = a + durAt(d, t), b = toMin(x.time), be = b + durAt(d, x.time); return a < be && b < ae; }) || null;
+/* 25분 회원: 한 칸을 반으로 (앞 자리 = 칸 시작, 뒤 자리 = 칸 시작 + 칸 길이 절반) */
+const HALF = 25;
+const halfOff = (d, g) => Math.floor(durAt(d, g) / 2 / 5) * 5;
+const halfSlot = (d, t) => rawGrid(d).find(g => g === t || fromMin(toMin(g) + halfOff(d, g)) === t) || null;
+const lenOf = (d, x) => x.half ? HALF : durAt(d, x.time);
+/* 같은 시간뿐 아니라 수업 시간이 조금이라도 겹치는 수업 (len: 새 수업 길이) */
+const overlapOf = (d, t, except, list, skip, len) => (list || onDate(d)).find(x => { if (x.id===except || !active(x) || (skip && skip.has(x))) return false;
+  const a = toMin(t), ae = a + (len || durAt(d, t)), b = toMin(x.time), be = b + lenOf(d, x); return a < be && b < ae; }) || null;
 const conflict = (d,t,except) => !!overlapOf(d, t, except);
 /* 그날 시간표를 바꾸면 못 옮기는 수업이 생기는지 미리 확인 (서버와 같은 방식) */
 function planDay(d, over){
-  const oldG = rawGrid(d), now = Date.now();
+  const oldG = rawGrid(d), now = Date.now(), slot0 = {};
+  onDate(d).forEach(x => { if (x.half || !oldG.includes(x.time)) { const g = halfSlot(d, x.time); if (g) slot0[x.id] = { g, back: g !== x.time }; } });
   return withS(over, () => {
     const ng = rawGrid(d), list = onDate(d).filter(active).map(x => ({ ...x })), stuck = [];
-    const movers = list.filter(x => !x.virtual && x.status==='booked' && !ng.includes(x.time) && oldG.includes(x.time) && startMs(d, x.time) > now)
+    const key = x => slot0[x.id] ? slot0[x.id].g : x.time;
+    const movers = list.filter(x => !x.virtual && x.status==='booked' && !ng.includes(key(x)) && oldG.includes(key(x)) && startMs(d, x.time) > now)
       .sort((a,b)=>toMin(a.time)-toMin(b.time)), pend = new Set(movers);
     movers.forEach(x => {
         pend.delete(x);
-        const c = ng.filter(y => startMs(d, y) > now).sort((p,q)=>(Math.abs(toMin(p)-toMin(x.time)) - Math.abs(toMin(q)-toMin(x.time))) || (toMin(q)-toMin(p)));
-        const nt = c.find(y => !overlapOf(d, y, x.id, list, pend));
+        const k = key(x), back = slot0[x.id] && slot0[x.id].back;
+        const c = ng.filter(y => startMs(d, y) > now).sort((p,q)=>(Math.abs(toMin(p)-toMin(k)) - Math.abs(toMin(q)-toMin(k))) || (toMin(q)-toMin(p)))
+          .map(y => back ? fromMin(toMin(y) + halfOff(d, y)) : y);
+        const nt = c.find(y => !overlapOf(d, y, x.id, list, pend, x.half ? HALF : 0));
         if (nt) x.time = nt; else stuck.push(x);
       });
-    list.forEach(x => { if (!stuck.includes(x) && overlapOf(d, x.time, x.id, list) && startMs(d, x.time) > now) stuck.push(x); });
+    list.forEach(x => { if (!stuck.includes(x) && overlapOf(d, x.time, x.id, list, null, x.half ? HALF : 0) && startMs(d, x.time) > now) stuck.push(x); });
     return [...new Set(stuck.map(x => `${mname(x.memberId)} ${x.time}`))];
   });
 }
 async function materialize(id){
   const v = S.vmap[id]; if (!v) return id;
-  const data = { memberId:v.memberId, date:v.date, time:v.time, status:'booked', deducted:false, reminded:false, note:'', fixedId:v.fixedId, fixedDate:v.fixedDate, createdAt:Date.now() };
+  const data = { memberId:v.memberId, date:v.date, time:v.time, status:'booked', deducted:false, reminded:false, note:'', fixedId:v.fixedId, fixedDate:v.fixedDate, createdAt:Date.now(), ...(v.half ? { half:true } : {}) };
   let ref; if (!await save(async()=>{ ref = await S.db.collection('bookings').add(data); })) return null;
   S.bookings[ref.id] = { id:ref.id, ...data }; delete S.vmap[id];
   return ref.id;
@@ -522,8 +521,7 @@ function vSchedule(){
     const left = list.filter(b=>b.status==='booked').length;
     h += `<div class="banner"><b>${esc(dOff)}</b> · 이 날은 예약을 받지 않아요.${S.off[d]?` <button class="link" style="padding:0;margin-left:4px" data-act="unoff" data-date="${d}">해제</button>`:''}${left?`<br>잡혀 있는 수업 ${left}건이 있어요. 옮기거나 취소해 주세요.`:''}</div>`;
   } else {
-    const fx = (S.settings.dateFix||[]).includes(d), ev = (S.settings.dateEve||{})[d];
-    if (ev) h += `<div class="note" style="background:var(--acc-soft);color:var(--acc);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:8px">🕒 낮 수업이 저녁 시작을 넘어서 이 날 저녁 수업을 <b>${esc(ev)}</b>부터로 자동으로 맞췄어요. <button class="link" style="padding:0;margin-left:4px" data-act="unevening" data-date="${d}">원래대로</button></div>`;
+    const fx = (S.settings.dateFix||[]).includes(d);
     if (fx) h += `<div class="banner" style="background:var(--acc-soft);color:var(--acc)">📌 <b>스케줄 픽스</b> · 회원님은 이 날 예약·변경·취소를 못 하고 '취소 희망'만 보낼 수 있어요. <button class="link" style="padding:0;margin-left:4px" data-act="fixday" data-date="${d}">픽스 해제</button></div>`;
     h += `<div style="display:flex;gap:14px;flex-wrap:wrap;margin:-6px 0 6px"><button class="link" style="margin:0" data-act="quickoff" data-date="${d}">${md(d)}(${DOW[dow(d)]}) 쉬는 날로 지정 ›</button>${fx?'':`<button class="link" style="margin:0" data-act="fixday" data-date="${d}">📌 이 날 스케줄 픽스 ›</button>`}</div>`;
   }
@@ -532,19 +530,18 @@ function vSchedule(){
   for (const tm of times){
     const bs = list.filter(x => x.time===tm && active(x)), b0 = bs[0];
     if (dOff && !b0) continue;
-    if (!b0 && overlapOf(d, tm, null)) continue;      // 30분 단위: 다른 수업과 겹치는 빈 칸은 숨김
     h += `<div class="slot"><div class="t">${tm}</div>`;
     if (b0){ h += `<div class="stack">`; for (const b of bs){
       const m = S.members[b.memberId];
       const rem = m ? `남은 ${m.remaining??0}회` : '';
       const qd = b.status==='booked' && d <= t;
       const ei = eveIdx(d, tm), ext = ei >= 0 && (((S.settings.dateExt||{})[d])||[]).includes(ei);
-      const ended = d < t || (d===t && toMin(tm) + durAt(d, tm) <= nowMin());
-      const ex = ei >= 0 && b.status==='booked' && !ended ? `<button class="qd ex ${ext?'on':''}" data-act="ext" data-i="${ei}">${ext?'60분 ✓':'+10분'}</button>` : '';
+      const ended = d < t || (d===t && toMin(tm) + lenOf(d, b) <= nowMin());
+      const ex = ei >= 0 && !b.half && b.status==='booked' && !ended ? `<button class="qd ex ${ext?'on':''}" data-act="ext" data-i="${ei}">${ext?'60분 ✓':'+10분'}</button>` : '';
       const FBL = { good:'😊 좋았어요', hard:'😮‍💨 힘들었어요', pain:'🤕 아픈 곳 있었어요' };
       const CDL = { good:'😊 컨디션 좋음', tired:'😪 피곤함', pain:'🤕 아픈 곳 있음' };
       h += `<div class="bk s-${b.status}" role="button" tabindex="0" data-act="booking" data-id="${b.id}">
-        <div class="n">${esc(mname(b.memberId))}<span class="chip c-${b.status}">${ST[b.status]?.l||''}</span>${qd?`<button class="qd" data-act="quickdone" data-id="${b.id}">✅ 완료</button>`:''}${ex}${active(b) && (overlapOf(d, tm, b.id) ? '<span class="chip c-noshow">⚠️ 시간 겹침</span>' : !rawGrid(d).includes(tm) ? '<span class="chip c-late">⚠️ 시간표 밖</span>' : '')}${b.fb?`<span class="chip c-done">${FBL[b.fb]||''}</span>`:''}${b.cond && b.status==='booked'?`<span class="chip ${b.cond==='pain'?'c-noshow':b.cond==='tired'?'c-late':'c-done'}">${CDL[b.cond]||''}</span>`:''}${b.cancelReq&&b.status==='booked'?'<span class="chip c-noshow">🙋 취소 희망</span>':''}${b.reminded&&b.status==='booked'?'<span class="chip c-done">알림✓</span>':''}${waitsAt(d,tm).length?`<span class="chip c-wait">대기 ${waitsAt(d,tm).length}</span>`:''}</div>
+        <div class="n">${esc(mname(b.memberId))}<span class="chip c-${b.status}">${ST[b.status]?.l||''}</span>${qd?`<button class="qd" data-act="quickdone" data-id="${b.id}">✅ 완료</button>`:''}${ex}${b.half?'<span class="chip">25분</span>':''}${active(b) && (overlapOf(d, tm, b.id, null, null, b.half ? HALF : 0) ? '<span class="chip c-noshow">⚠️ 시간 겹침</span>' : !(rawGrid(d).includes(tm) || halfSlot(d, tm)) ? '<span class="chip c-late">⚠️ 시간표 밖</span>' : '')}${b.fb?`<span class="chip c-done">${FBL[b.fb]||''}</span>`:''}${b.cond && b.status==='booked'?`<span class="chip ${b.cond==='pain'?'c-noshow':b.cond==='tired'?'c-late':'c-done'}">${CDL[b.cond]||''}</span>`:''}${b.cancelReq&&b.status==='booked'?'<span class="chip c-noshow">🙋 취소 희망</span>':''}${b.reminded&&b.status==='booked'?'<span class="chip c-done">알림✓</span>':''}${waitsAt(d,tm).length?`<span class="chip c-wait">대기 ${waitsAt(d,tm).length}</span>`:''}</div>
         <div class="m">${rem}${b.note?' · '+esc(b.note):''}${b.virtual?' · 매주 고정':''}</div></div>`;
     } h += `</div>`; } else {
       const wn = waitsAt(d,tm).length, bl = blockedAt(d, tm);
@@ -653,8 +650,6 @@ function vSettings(){
     <div class="row"><div><label class="f">주말 첫 수업</label><input class="i" type="time" id="s_weo" value="${esc(s.weekendOpen)}"></div>
     <div><label class="f">주말 마감</label><input class="i" type="time" id="s_wec" value="${esc(s.weekendClose)}"></div></div>
     <div class="hint">마감은 마지막 수업이 끝나는 시각이에요. 18:00이면 17:00 수업이 마지막이에요.</div>
-    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_half" ${s.halfStep?'checked':''} style="width:18px;height:18px"> 낮 수업 30분 단위로 시작 (예: 16:30)</label>
-    <div class="hint">켜면 낮 수업을 10:00, 10:30, 11:00…처럼 30분마다 시작할 수 있어요. 저녁 시작을 넘는 수업이 잡히면 그날 저녁 수업이 그 수업 끝나는 시간부터로 자동으로 맞춰지고, 밀린 회원님께 알림이 가요.</div>
     <label class="f">수업 단위</label><select class="i" id="s_unit">${[30,40,50,60,90].map(u=>`<option value="${u}" ${Number(s.unit)===u?'selected':''}>${u}분</option>`).join('')}</select>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_split" ${s.splitOn?'checked':''} style="width:18px;height:18px"> 특정 시간부터 수업 단위 바꾸기</label>
     <div class="row"><div><label class="f">이 시간부터</label><input class="i" type="time" id="s_splitt" value="${esc(s.splitTime)}"></div>
@@ -708,7 +703,7 @@ function vSettings(){
 /* ---------- sheets ---------- */
 async function setStatus(id, st){
   const b = S.bookings[id]; if (!b) return null;
-  if (b.status==='canceled' && st!=='canceled' && conflict(b.date,b.time,id)) { toast('그 시간에 다른 예약이 있어요'); return null; }
+  if (b.status==='canceled' && st!=='canceled' && overlapOf(b.date,b.time,id,null,null,b.half?HALF:0)) { toast('그 시간에 다른 예약이 있어요'); return null; }
   const nd = deducts(st), diff = (nd?1:0) - (b.deducted?1:0);
   if (!await save(()=>S.db.doc('bookings/'+id).update({ status:st, deducted:nd }))) return null;
   const m = S.members[b.memberId];
@@ -820,6 +815,8 @@ function memberSheet(id){
     ${availGrid(m?.avail)}
     <label class="f">남은 횟수</label><input class="i" id="m_rem" inputmode="numeric" value="${esc(m?.remaining ?? 10)}">
     ${m?`<div class="row" style="margin-top:8px"><button class="btn" data-act="addrem" data-n="10">+10 재등록</button><button class="btn" data-act="addrem" data-n="20">+20</button><button class="btn" data-act="addrem" data-n="30">+30</button></div>`:''}
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="m_half" ${m?.half?'checked':''} style="width:18px;height:18px"> 25분 수업 회원</label>
+    <div class="hint">체크하면 이 회원님은 한 칸을 반으로 나눠 25분씩 예약해요 (예: 18:00 / 18:25). 수업 1번에 1회 차감돼요. 이미 잡힌 예약은 그대로고, 앞으로 잡는 예약부터 적용돼요.</div>
     <label class="f">메모</label><input class="i" id="m_memo" value="${esc(m?.memo||'')}" placeholder="목표, 주의할 점 등">
     <label class="f">💪 개인운동 알림</label>
     <div class="row"><select class="i" id="m_pwf">${[[0,'끔'],[1,'주 1회'],[2,'주 2회'],[3,'주 3회']].map(([v,l])=>`<option value="${v}" ${Number(m?.pwFreq||0)===v?'selected':''}>${l}</option>`).join('')}</select>
@@ -918,8 +915,9 @@ const A = {
     const d = $('#nb_d').value, t = $('#nb_t').value, note = $('#nb_note').value.trim();
     if (!d || !t) return toast('날짜와 시간을 넣어 주세요');
     if (offType(d)) return toast(`그 날은 ${offType(d)}라 예약할 수 없어요`);
-    if (conflict(d,t,null)) return toast('이미 예약이 있는 시간이에요');
     let mid = S.sheet.pick;
+    const hf = !S.sheet.newMode && mid && S.members[mid]?.half;
+    if (overlapOf(d, t, null, null, null, hf ? HALF : 0)) return toast('이미 예약이 있는 시간이에요');
     if (!S.sheet.newMode && !mid) return toast('회원을 골라 주세요');
     el.disabled = true;
     if (S.sheet.newMode){
@@ -951,7 +949,7 @@ const A = {
     if (!d || !t) return toast('날짜와 시간을 넣어 주세요');
     if (d===b.date && t===b.time) return toast('같은 시간이에요');
     if (offType(d)) return toast(`그 날은 ${offType(d)}라 옮길 수 없어요`);
-    if (conflict(d,t,id)) return toast('그 시간에 다른 예약이 있어요');
+    if (overlapOf(d, t, id, null, null, b.half ? HALF : 0)) return toast('그 시간에 다른 예약이 있어요');
     const ob = S.bookings[id] || {};
     if (!await save(()=>S.db.doc('bookings/'+id).update({ date:d, time:t, reminded:false, ...(ob.origTime ? {} : { origDate: ob.date, origTime: ob.time }) }))) return;
     S.day = d; S.weekStart = mondayOf(d);
@@ -1118,14 +1116,6 @@ const A = {
     const s = { ...S.settings, dateFix: nx };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; render(); toast(on ? '픽스를 풀었어요. 회원님이 다시 바꿀 수 있어요' : `${md(d)} 스케줄을 픽스했어요`); }
   },
-  async unevening(el){
-    const d = el.dataset.date, s0 = S.settings, sp = withS({ dateEve:{} }, () => eveMin(d));
-    const cross = onDate(d).filter(active).find(x => toMin(x.time) < sp && toMin(x.time) + durAt(d, x.time) > sp);
-    if (cross) return toast(`${cross.time} ${mname(cross.memberId)} 수업이 원래 저녁 시작을 넘어요. 그 수업을 먼저 옮겨 주세요`);
-    const de = { ...(s0.dateEve||{}) }; delete de[d];
-    const s = { ...s0, dateEve: de };
-    if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; render(); toast('저녁 시간을 원래대로 돌렸어요 · 바뀐 수업은 회원님께 알림이 가요'); setTimeout(() => reload().catch(()=>{}), 1500); }
-  },
   async keepbk(){
     const b = S.bookings[S.sheet.id]; if (!b) return;
     if (await save(()=>S.db.doc('bookings/'+b.id).update({ cancelReq: null }))) { toast('취소 희망을 지웠어요 (수업 유지)'); closeSheet(); render(); }
@@ -1213,7 +1203,7 @@ const A = {
   async savemember(){
     const name = $('#m_name').value.trim(); if (!name) return toast('이름을 넣어 주세요');
     const data = { name, phone:$('#m_phone').value.trim(), remaining:Number($('#m_rem').value)||0, memo:$('#m_memo').value.trim(),
-      avail: readGrid(), pwFreq: Number($('#m_pwf').value)||0, pwTime: $('#m_pwt').value||'auto' };
+      avail: readGrid(), pwFreq: Number($('#m_pwf').value)||0, pwTime: $('#m_pwt').value||'auto', half: $('#m_half').checked };
     const id = S.sheet.id;
     const ok = await save(()=> id ? S.db.doc('members/'+id).update(data) : S.db.collection('members').add({ ...data, createdAt:Date.now() }));
     if (ok){ closeSheet(); toast('저장했어요'); }
@@ -1230,7 +1220,7 @@ const A = {
     const open = $('#s_open').value, close = $('#s_close').value;
     if (toMin(close) <= toMin(open)) return toast('마감 시간이 첫 수업보다 늦어야 해요');
     if ($('#s_we').checked && toMin($('#s_wec').value) <= toMin($('#s_weo').value)) return toast('주말 마감이 주말 첫 수업보다 늦어야 해요');
-    const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, halfStep:$('#s_half').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
+    const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
       closedDays, blockedSlots:[...(S.blkDraft||[])], lateDeduct:$('#s_late').checked, policy:$('#s_policy').value.trim(), remindTpl:$('#s_rem').value,
       changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; toast('설정을 저장했어요 · 시간표가 바뀌면 기존 수업은 새 시간으로 옮기고 회원에게 알려요'); render(); }

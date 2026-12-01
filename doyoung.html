@@ -295,7 +295,7 @@ function vBook(){
   if (M.moving) h += `<div class="note"><b>${when(M.moving.date, M.moving.time)}</b> 수업을 옮길 시간을 골라 주세요. <button class="link" style="color:var(--acc)" data-act="stopmove">그만두기</button></div>`;
   h += vCal(v);
   const d = v.days.find(x => x.date === M.day);
-  if (d) h += `<div class="sec" style="margin-top:14px">${md(d.date)}(${DOW[dow(d.date)]}) 시간 선택</div>`;
+  if (d) h += `<div class="sec" style="margin-top:14px">${md(d.date)}(${DOW[dow(d.date)]}) 시간 선택${v.me.half?' <span class="chip">25분 수업</span>':''}</div>`;
   if (!d) return h + `<div class="empty">예약할 수 있는 날이 없어요.</div>`;
   const wc = v.weeks[mondayOf(d.date)] || 0;
   if (v.max) h += `<div class="wk">${md(mondayOf(d.date))} 주 예약 ${wc}/${v.max}회${wc>=v.max?' · 이 주는 다 찼어요':''}</div>`;
@@ -314,7 +314,7 @@ function vBook(){
       <button class="btn pri sm" data-act="pick" data-t="${s.time}">${M.moving?'여기로 옮기기':'예약하기'}</button></div>`;
     return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div><div class="acts">
       ${M.moving ? '' : s.swap ? `<button class="btn sm" data-act="swapask" data-t="${s.time}">변경 요청</button>` : ''}
-      ${M.moving ? '' : s.iWait ? `<button class="btn sm" data-act="unwaitslot" data-t="${s.time}">대기 취소</button>` : `<button class="btn sm" data-act="wait" data-t="${s.time}">대기</button>`}
+      ${M.moving || s.nw ? '' : s.iWait ? `<button class="btn sm" data-act="unwaitslot" data-t="${s.time}">대기 취소</button>` : `<button class="btn sm" data-act="wait" data-t="${s.time}">대기</button>`}
       </div></div>`;
   }).join('');
   if (v.nextOpen) h += `<div class="hint" style="margin-top:12px">📅 ${md(addDays(v.limit,1))}부터의 예약은 <b>${esc(v.nextOpen)}</b>에 열려요.</div>`;
