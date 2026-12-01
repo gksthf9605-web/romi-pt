@@ -253,7 +253,7 @@ function rawGrid(d){
   const u1 = Math.max(10, Number(s.unit)||60), u2 = Math.max(10, Number(s.unit2)||50);
   const st = splitOf(d);
   const split = s.splitOn ? Math.min(Math.max(toMin(st), open), close) : close;
-  for (let m = open; m + u1 <= split; m += u1) out.push(fromMin(m));
+  for (let m = open; m + u1 <= split; m += Math.min(30, u1)) out.push(fromMin(m));   // 낮은 30분마다 시작 (수업은 두 칸)
   if (s.splitOn) {
     const ext = ((s.dateExt||{})[d]) || [];
     let n = 0; for (let m = split; m + u2 <= close; m += u2) n++;
@@ -379,7 +379,8 @@ function durAt(d, t){
 }
 /* 25분 회원: 한 칸을 반으로 (앞 자리 = 칸 시작, 뒤 자리 = 칸 시작 + 칸 길이 절반) */
 const HALF = 25;
-const halfOff = (d, g) => Math.floor(durAt(d, g) / 2 / 5) * 5;
+const eveStart = d => { const s = S.settings; return (!s.splitOn || (s.weekendOn && isWeekend(d))) ? Infinity : toMin(splitOf(d)); };
+const halfOff = (d, g) => toMin(g) < eveStart(d) ? 0 : Math.floor(durAt(d, g) / 2 / 5) * 5;
 const halfSlot = (d, t) => rawGrid(d).find(g => g === t || fromMin(toMin(g) + halfOff(d, g)) === t) || null;
 const lenOf = (d, x) => x.half ? HALF : durAt(d, x.time);
 /* 같은 시간뿐 아니라 수업 시간이 조금이라도 겹치는 수업 (len: 새 수업 길이) */
@@ -531,6 +532,10 @@ function vSchedule(){
   for (const tm of times){
     const bs = list.filter(x => x.time===tm && active(x)), b0 = bs[0];
     if (dOff && !b0) continue;
+    if (!b0) {   // 앞에서 시작한 수업이 이어지는 칸
+      const cov = list.find(x => active(x) && toMin(x.time) < toMin(tm) && toMin(x.time) + lenOf(d, x) > toMin(tm));
+      if (cov) { h += `<div class="slot"><div class="t" style="opacity:.5">${tm}</div><div class="cont" style="flex:1;border-left:4px solid var(--acc);border-radius:0 12px 12px 0;background:var(--acc-soft);padding:8px 12px;color:var(--sub);font-size:13px" role="button" data-act="booking" data-id="${cov.id}">↑ ${esc(mname(cov.memberId))} 수업 이어서 (~${fromMin(toMin(cov.time)+lenOf(d,cov))})</div></div>`; continue; }
+    }
     h += `<div class="slot"><div class="t">${tm}</div>`;
     if (b0){ h += `<div class="stack">`; for (const b of bs){
       const m = S.members[b.memberId];
