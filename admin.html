@@ -558,7 +558,7 @@ function vSchedule(){
       const FBL = { good:'😊 좋았어요', hard:'😮‍💨 힘들었어요', pain:'🤕 아픈 곳 있었어요' };
       const CDL = { good:'😊 컨디션 좋음', tired:'😪 피곤함', pain:'🤕 아픈 곳 있음' };
       h += `<div class="bk s-${b.status}" role="button" tabindex="0" data-act="booking" data-id="${b.id}">
-        <div class="n">${esc(mname(b.memberId))}<span class="chip c-${b.status}">${ST[b.status]?.l||''}</span>${qd?`<button class="qd" data-act="quickdone" data-id="${b.id}">✅ 완료</button>`:''}${ex}${b.half?'<span class="chip">25분</span>':''}${active(b) && (overlapOf(d, tm, b.id, null, null, b.half ? HALF : 0) ? '<span class="chip c-noshow">⚠️ 시간 겹침</span>' : !(rawGrid(d).includes(tm) || halfSlot(d, tm)) ? '<span class="chip c-late">⚠️ 시간표 밖</span>' : '')}${b.fb?`<span class="chip c-done">${FBL[b.fb]||''}</span>`:''}${b.cond && b.status==='booked'?`<span class="chip ${b.cond==='pain'?'c-noshow':b.cond==='tired'?'c-late':'c-done'}">${CDL[b.cond]||''}</span>`:''}${b.cancelReq&&b.status==='booked'?'<span class="chip c-noshow">🙋 취소 희망</span>':''}${b.reminded&&b.status==='booked'?'<span class="chip c-done">알림✓</span>':''}${waitsAt(d,tm).length?`<span class="chip c-wait">대기 ${waitsAt(d,tm).length}</span>`:''}${rowCls==='thin'&&rem?`<span class="mi">${rem}</span>`:''}</div>
+        <div class="n">${esc(mname(b.memberId))}<span class="chip c-${b.status}">${ST[b.status]?.l||''}</span>${qd?`<button class="qd" data-act="quickdone" data-id="${b.id}">✅ 완료</button>`:''}${ex}${b.half?'<span class="chip">집중PT</span>':''}${active(b) && (overlapOf(d, tm, b.id, null, null, b.half ? HALF : 0) ? '<span class="chip c-noshow">⚠️ 시간 겹침</span>' : !(rawGrid(d).includes(tm) || halfSlot(d, tm)) ? '<span class="chip c-late">⚠️ 시간표 밖</span>' : '')}${b.fb?`<span class="chip c-done">${FBL[b.fb]||''}</span>`:''}${b.cond && b.status==='booked'?`<span class="chip ${b.cond==='pain'?'c-noshow':b.cond==='tired'?'c-late':'c-done'}">${CDL[b.cond]||''}</span>`:''}${b.cancelReq&&b.status==='booked'?'<span class="chip c-noshow">🙋 취소 희망</span>':''}${b.reminded&&b.status==='booked'?'<span class="chip c-done">알림✓</span>':''}${waitsAt(d,tm).length?`<span class="chip c-wait">대기 ${waitsAt(d,tm).length}</span>`:''}${rowCls==='thin'&&rem?`<span class="mi">${rem}</span>`:''}</div>
         <div class="m">${rem}${b.note?' · '+esc(b.note):''}${b.virtual?' · 매주 고정':''}</div></div>`;
     } h += `</div>`; } else {
       const wn = waitsAt(d,tm).length, bl = blockedAt(d, tm);
@@ -832,7 +832,7 @@ function memberSheet(id){
     ${availGrid(m?.avail)}
     <label class="f">남은 횟수</label><input class="i" id="m_rem" inputmode="numeric" value="${esc(m?.remaining ?? 10)}">
     ${m?`<div class="row" style="margin-top:8px"><button class="btn" data-act="addrem" data-n="10">+10 재등록</button><button class="btn" data-act="addrem" data-n="20">+20</button><button class="btn" data-act="addrem" data-n="30">+30</button></div>`:''}
-    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="m_half" ${m?.half?'checked':''} style="width:18px;height:18px"> 25분 수업 회원</label>
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="m_half" ${m?.half?'checked':''} style="width:18px;height:18px"> 집중PT 회원 (25분 수업)</label>
     <div class="hint">체크하면 이 회원님은 한 칸을 반으로 나눠 25분씩 예약해요 (예: 18:00 / 18:25). 수업 1번에 1회 차감돼요. 이미 잡힌 예약은 그대로고, 앞으로 잡는 예약부터 적용돼요.</div>
     <label class="f">메모</label><input class="i" id="m_memo" value="${esc(m?.memo||'')}" placeholder="목표, 주의할 점 등">
     <label class="f">💪 개인운동 알림</label>

@@ -294,7 +294,7 @@ function vBook(){
   if (M.moving) h += `<div class="note"><b>${when(M.moving.date, M.moving.time)}</b> 수업을 옮길 시간을 골라 주세요. <button class="link" style="color:var(--acc)" data-act="stopmove">그만두기</button></div>`;
   h += vCal(v);
   const d = v.days.find(x => x.date === M.day);
-  if (d) h += `<div class="sec" style="margin-top:14px">${md(d.date)}(${DOW[dow(d.date)]}) 시간 선택${v.me.half?' <span class="chip">25분 수업</span>':''}</div>`;
+  if (d) h += `<div class="sec" style="margin-top:14px">${md(d.date)}(${DOW[dow(d.date)]}) 시간 선택${v.me.half?' <span class="chip">집중PT</span>':''}</div>`;
   if (!d) return h + `<div class="empty">예약할 수 있는 날이 없어요.</div>`;
   const wc = v.weeks[mondayOf(d.date)] || 0;
   if (v.max) h += `<div class="wk">${md(mondayOf(d.date))} 주 예약 ${wc}/${v.max}회${wc>=v.max?' · 이 주는 다 찼어요':''}</div>`;
