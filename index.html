@@ -339,7 +339,8 @@ function vMine(){
   h += `<div class="sec">다가오는 수업</div>`;
   h += v.mine.length ? v.mine.map(b => `<div class="card"><b>${when(b.date,b.time)}</b>${b.fixed?'<span class="chip">매주 고정</span>':''}
       ${b.fixDay ? `<span class="chip">변경 불가</span>${b.cancelReq ? `<div class="hint">취소 희망을 보냈어요. 트레이너가 확인하고 연락드려요.</div>` : `<div class="hint">스케줄이 확정된 날이라 변경할 수 없어요.</div><div class="row"><button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button></div>`}`
-      : b.changeable ? `<div class="row">${b.cLeft === 0 ? `<button class="btn" disabled>취소 불가</button>` : `<button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button>`}${b.mLeft === 0 ? `<button class="btn" disabled>변경 불가</button>` : `<button class="btn" data-act="move" data-id="${b.id}">시간 변경</button>`}</div>
+      : b.changeable ? `<div class="row">${!b.cOk ? (b.cancelReq ? `<button class="btn" disabled>취소 희망 보냄</button>` : `<button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button>`) : b.cLeft === 0 ? `<button class="btn" disabled>취소 불가</button>` : `<button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button>`}${b.mLeft === 0 ? `<button class="btn" disabled>변경 불가</button>` : `<button class="btn" data-act="move" data-id="${b.id}">시간 변경</button>`}</div>
+        ${!b.cOk ? `<div class="hint">수업 당일이라 앱에서 취소는 안 돼요. 시간 변경은 수업 ${esc(String(v.lim && v.lim.md))}시간 전까지 할 수 있어요.</div>` : ''}
         ${b.cLeft === 0 || b.mLeft === 0 ? `<div class="hint">이번 주 앱 ${[b.cLeft === 0 ? '취소' : '', b.mLeft === 0 ? '변경' : ''].filter(Boolean).join('·')} 횟수를 다 썼어요. 필요하면 트레이너에게 연락해 주세요.</div>`
           : (b.cLeft !== null || b.mLeft !== null) ? `<div class="hint">이 주 앱에서 ${[b.cLeft !== null ? `취소 ${b.cLeft}번` : '', b.mLeft !== null ? `변경 ${b.mLeft}번` : ''].filter(Boolean).join(' · ')} 더 할 수 있어요.</div>` : ''}`
         : `<div class="hint">수업 ${v.cutoff}시간 전부터는 여기서 바꿀 수 없어요. 트레이너에게 연락해 주세요.</div>`}</div>`).join('')
@@ -456,7 +457,7 @@ const H = {
     const v = await act('memberMove', id, el.dataset.d, el.dataset.t);
     if (v) { M.moving = null; M.tab = 'mine'; render(); toast(`${when(el.dataset.d, el.dataset.t)}로 옮겼어요`); }
   },
-  move(el){ const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return; M.moving = b; M.tab = 'book'; render(); window.scrollTo(0,0); },
+  move(el){ const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return; closeSheet(); M.moving = b; M.tab = 'book'; render(); window.scrollTo(0,0); },
   stopmove(){ M.moving = null; render(); },
   cancelreq(el){
     const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return;
@@ -467,8 +468,11 @@ const H = {
   async docancelreq(el){ closeSheet(); const v = await act('memberCancelReq', el.dataset.id); if (v) toast('트레이너에게 취소 희망을 보냈어요'); },
   cancel(el){
     const b = M.v.mine.find(x => x.id === el.dataset.id); if (!b) return;
+    const canMove = b.mOk && b.mLeft !== 0;
     openSheet(`<h3>수업을 취소할까요?</h3><div class="sub"><b>${when(b.date,b.time)}</b>${b.fixed?' · 고정 수업은 이번 한 번만 취소돼요':''}</div>
-      <div class="row"><button class="btn" data-act="close">아니요</button><button class="btn bad" data-act="docancel" data-id="${b.id}">취소하기</button></div>`);
+      ${canMove ? `<div class="note" style="margin:10px 0">💡 못 오시게 됐다면 <b>취소보다 시간 변경</b>을 먼저 해 주세요! 다른 시간으로 옮기면 수업 흐름이 끊기지 않아요.</div>
+      <button class="btn pri block" data-act="move" data-id="${b.id}">다른 시간으로 옮기기</button>` : ''}
+      <div class="row" style="margin-top:8px"><button class="btn" data-act="close">아니요</button><button class="btn bad" data-act="docancel" data-id="${b.id}">${canMove ? '그래도 취소하기' : '취소하기'}</button></div>`);
   },
   async docancel(el){ closeSheet(); const v = await act('memberCancel', el.dataset.id); if (v) toast('취소했어요'); },
   async wait(el){

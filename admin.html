@@ -230,7 +230,7 @@ document.addEventListener('click', e => {
   cells.forEach(x => x.classList.toggle('on', !allOn));
 });
 const DEFAULTS = {
-  trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4, cancelPerWeek:1, movePerWeek:1,
+  trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4, cancelPerWeek:1, movePerWeek:1, autoFix:true, moveSameDayHours:6,
   inviteTpl:'[{트레이너} 트레이너 PT 예약 안내]\n{이름} 회원님, 이제 PT 예약·변경을 아래 링크에서 직접 하실 수 있어요!\n\n{링크}\n\n① 링크 열기 → ② 전화번호 입력 → ③ 이름 확인하고 비밀번호 숫자 4자리 만들기\n📲 가입 후 화면 위 [📲 앱] 버튼을 누르면 홈 화면에 추가하는 방법이 나와요.\n※ {규정}',
   policy:'일정 변경·취소는 수업 4시간 전까지 부탁드려요. 그 이후 취소와 노쇼는 1회 차감됩니다.',
   remindTpl:'안녕하세요 {이름} 회원님! {트레이너} 트레이너입니다 :)\n{언제} {날짜}({요일}) {시간} PT 수업 예정이에요.\n변경이 필요하시면 미리 말씀 부탁드려요! (남은 횟수 {남은횟수}회)',
@@ -691,8 +691,12 @@ function vSettings(){
     <div class="hint">지금 예약 가능: ${openLimit() ? `${md(todayStr())} ~ ${md(openLimit())}` : '제한 없음'}</div>
     <label class="f">한 회원 주당 최대 예약 (0 = 제한 없음)</label><input class="i" id="s_max" inputmode="numeric" value="${esc(s.maxPerWeek ?? 2)}">
     <div class="hint">월~일 기준이에요. 취소된 수업은 세지 않고, 완료·노쇼·당일취소는 세요.</div>
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_afix" ${s.autoFix!==false?'checked':''} style="width:18px;height:18px" onchange="document.getElementById('cutwrap').style.display=this.checked?'none':''"> 전날 밤 12시에 스케줄 자동 픽스</label>
+    <div class="hint">켜면 <b>취소</b>는 수업 전날 밤 12시까지만 돼요 (화요일 수업 → 월요일 밤까지). 당일엔 '취소 희망'만 보낼 수 있어요. 빈 자리 새 예약은 그대로 되고, 선생님은 관리자에서 언제든 수정할 수 있어요.</div>
+    <label class="f">수업 당일 <b>시간 변경</b>은 수업 몇 시간 전까지 (빈칸이면 당일 변경도 불가)</label><input class="i" id="s_msd" inputmode="numeric" value="${esc(s.moveSameDayHours ?? '')}" placeholder="당일 변경 불가">
+    <div id="cutwrap" style="${s.autoFix!==false?'display:none':''}">
     <label class="f">회원이 직접 변경·취소할 수 있는 마감 (수업 몇 시간 전까지)</label><input class="i" id="s_cut" inputmode="numeric" value="${esc(s.cutoffHours ?? 4)}">
-    <div class="hint">예: 24로 하면 수업 전날 같은 시간까지만 앱에서 바꿀 수 있고, 당일에는 트레이너에게 연락해야 해요.</div>
+    <div class="hint">자동 픽스를 끈 경우에만 쓰여요. 예: 4면 수업 4시간 전까지 앱에서 바꿀 수 있어요.</div></div>
     <label class="f">회원이 앱에서 할 수 있는 횟수 (한 주에, 수업이 있는 주 기준)</label>
     <div class="row"><label style="flex:1;font-size:13px;color:var(--sub)">취소<input class="i" id="s_cpw" inputmode="numeric" value="${esc(s.cancelPerWeek ?? '')}" placeholder="제한 없음"></label>
       <label style="flex:1;font-size:13px;color:var(--sub)">시간 변경<input class="i" id="s_mpw" inputmode="numeric" value="${esc(s.movePerWeek ?? '')}" placeholder="제한 없음"></label></div>
@@ -1267,7 +1271,7 @@ const A = {
     if ($('#s_we').checked && toMin($('#s_wec').value) <= toMin($('#s_weo').value)) return toast('주말 마감이 주말 첫 수업보다 늦어야 해요');
     const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
       closedDays, blockedSlots:[...(S.blkDraft||[])], lateDeduct:$('#s_late').checked, policy:$('#s_policy').value.trim(), remindTpl:$('#s_rem').value,
-      changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), cancelPerWeek:$('#s_cpw').value.trim()===''?'':Math.max(0, parseInt($('#s_cpw').value,10)||0), movePerWeek:$('#s_mpw').value.trim()===''?'':Math.max(0, parseInt($('#s_mpw').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
+      changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), autoFix:$('#s_afix').checked, moveSameDayHours:$('#s_msd').value.trim()===''?'':Math.max(0, parseInt($('#s_msd').value,10)||0), cancelPerWeek:$('#s_cpw').value.trim()===''?'':Math.max(0, parseInt($('#s_cpw').value,10)||0), movePerWeek:$('#s_mpw').value.trim()===''?'':Math.max(0, parseInt($('#s_mpw').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; toast('설정을 저장했어요 · 시간표가 바뀌면 기존 수업은 새 시간으로 옮기고 회원에게 알려요'); render(); }
   }
 };
