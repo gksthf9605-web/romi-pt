@@ -235,6 +235,8 @@ function render(){
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${[['good','😊 좋았어요'],['hard','😮‍💨 힘들었어요'],['pain','🤕 아픈 곳이 있었어요']].map(([k,l])=>`<button class="btn sm" data-act="fb" data-id="${v.fbAsk.id}" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="hint" style="margin-top:8px">추가로 피드백 사항이 있으면 카톡으로 남겨 주세요. 다음 수업 때 큰 도움이 돼요!</div></div>` : ''}
     ${M.fbDone === 1 ? `<div class="card" style="text-align:center">감사합니다! 💜 ${esc(v.trainer)}쌤에게 전달했어요.</div>` : ''}
+    ${v.notice && noticeSeen() !== v.notice.id ? `<div class="card" style="border-color:var(--acc);background:var(--acc-soft);position:relative"><button class="link" data-act="noticex" data-id="${esc(v.notice.id)}" style="position:absolute;top:10px;right:12px;font-size:18px;text-decoration:none;color:var(--mut,#888)" aria-label="닫기">✕</button>
+      <b>${esc(v.notice.title)}</b><div style="margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.55">${esc(v.notice.body)}</div></div>` : ''}
     ${v.me.remaining > 0 && v.me.remaining <= 5 && reregHidden() !== String(v.me.remaining) ? `<div class="card" style="border-color:var(--acc);background:var(--acc-soft);position:relative"><button class="link" data-act="rereg" data-n="${v.me.remaining}" style="position:absolute;top:10px;right:12px;font-size:18px;text-decoration:none;color:var(--mut,#888)" aria-label="닫기">✕</button>
       <b>📣 남은 PT가 ${v.me.remaining}회예요</b>
       <div class="hint" style="margin-top:6px">재등록 상담은 ${esc(v.trainer)}쌤에게 편하게 말씀해 주세요. 미리 이야기하면 수업이 끊기지 않아요!</div></div>` : ''}
@@ -337,7 +339,9 @@ function vMine(){
   h += `<div class="sec">다가오는 수업</div>`;
   h += v.mine.length ? v.mine.map(b => `<div class="card"><b>${when(b.date,b.time)}</b>${b.fixed?'<span class="chip">매주 고정</span>':''}
       ${b.fixDay ? `<span class="chip">변경 불가</span>${b.cancelReq ? `<div class="hint">취소 희망을 보냈어요. 트레이너가 확인하고 연락드려요.</div>` : `<div class="hint">스케줄이 확정된 날이라 변경할 수 없어요.</div><div class="row"><button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button></div>`}`
-      : b.changeable ? `<div class="row"><button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button><button class="btn" data-act="move" data-id="${b.id}">시간 변경</button></div>`
+      : b.changeable ? `<div class="row">${b.cLeft === 0 ? `<button class="btn" disabled>취소 불가</button>` : `<button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button>`}${b.mLeft === 0 ? `<button class="btn" disabled>변경 불가</button>` : `<button class="btn" data-act="move" data-id="${b.id}">시간 변경</button>`}</div>
+        ${b.cLeft === 0 || b.mLeft === 0 ? `<div class="hint">이번 주 앱 ${[b.cLeft === 0 ? '취소' : '', b.mLeft === 0 ? '변경' : ''].filter(Boolean).join('·')} 횟수를 다 썼어요. 필요하면 트레이너에게 연락해 주세요.</div>`
+          : (b.cLeft !== null || b.mLeft !== null) ? `<div class="hint">이 주 앱에서 ${[b.cLeft !== null ? `취소 ${b.cLeft}번` : '', b.mLeft !== null ? `변경 ${b.mLeft}번` : ''].filter(Boolean).join(' · ')} 더 할 수 있어요.</div>` : ''}`
         : `<div class="hint">수업 ${v.cutoff}시간 전부터는 여기서 바꿀 수 없어요. 트레이너에게 연락해 주세요.</div>`}</div>`).join('')
     : `<div class="empty">예약된 수업이 없어요.<br><button class="btn pri" style="margin-top:10px" data-act="tab" data-t="book">예약하러 가기</button></div>`;
   const ww = v.waits.filter(w => !w.free && !w.req);
@@ -355,6 +359,7 @@ function vMine(){
 }
 
 function blkNow(t){ const d = M.v && M.v.days.find(x => x.date === M.day); return !!(d && d.slots.some(x => x.time === t && x.st === 'blocked')); }
+function noticeSeen(){ try { return localStorage.getItem('pt_notice' + PT.sfx); } catch (e) { return null; } }
 function reregHidden(){ try { return localStorage.getItem('pt_rereg' + PT.sfx); } catch (e) { return null; } }
 /* ---------- 동작 ---------- */
 const H = {
@@ -366,6 +371,7 @@ const H = {
     const v = await act('memberFeedback', el.dataset.id, el.dataset.v);
     if (v) { M.fbDone = 1; render(); setTimeout(() => { M.fbDone = 2; render(); }, 4000); }
   },
+  noticex(el){ try { localStorage.setItem('pt_notice' + PT.sfx, el.dataset.id); } catch (e) {} render(); },
   rereg(el){ try { localStorage.setItem('pt_rereg' + PT.sfx, el.dataset.n); } catch (e) {} render(); },
   tab(el){ M.tab = el.dataset.t; render(); window.scrollTo(0,0); },
   day(el){ M.day = el.dataset.d; render(); },

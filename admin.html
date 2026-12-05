@@ -230,7 +230,7 @@ document.addEventListener('click', e => {
   cells.forEach(x => x.classList.toggle('on', !allOn));
 });
 const DEFAULTS = {
-  trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4,
+  trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4, cancelPerWeek:1, movePerWeek:1,
   inviteTpl:'[{트레이너} 트레이너 PT 예약 안내]\n{이름} 회원님, 이제 PT 예약·변경을 아래 링크에서 직접 하실 수 있어요!\n\n{링크}\n\n① 링크 열기 → ② 전화번호 입력 → ③ 이름 확인하고 비밀번호 숫자 4자리 만들기\n📲 가입 후 화면 위 [📲 앱] 버튼을 누르면 홈 화면에 추가하는 방법이 나와요.\n※ {규정}',
   policy:'일정 변경·취소는 수업 4시간 전까지 부탁드려요. 그 이후 취소와 노쇼는 1회 차감됩니다.',
   remindTpl:'안녕하세요 {이름} 회원님! {트레이너} 트레이너입니다 :)\n{언제} {날짜}({요일}) {시간} PT 수업 예정이에요.\n변경이 필요하시면 미리 말씀 부탁드려요! (남은 횟수 {남은횟수}회)',
@@ -659,7 +659,15 @@ async function loadTrainers(){
 function vSettings(){
   S.blkDraft = [...(S.settings.blockedSlots||[])]; setTimeout(drawBlk, 0);
   const s = S.settings, cd = s.closedDays||[];
+  const nt = s.notice;
   return trainerCard() + `<div class="card">
+    <h3 style="margin:0 0 6px">📢 회원 전체 공지</h3>
+    ${nt ? `<div class="notice" style="margin-bottom:8px"><b>${esc(nt.title)}</b><br>${esc(nt.body).replace(/\n/g,'<br>')}<div style="margin-top:6px"><button class="link" data-act="noticeoff">공지 내리기</button></div></div>` : ''}
+    <input class="i" id="nt_t" placeholder="제목 (예: 📢 예약 변경·취소 안내)" value="">
+    <textarea class="i" id="nt_b" rows="6" style="margin-top:6px" placeholder="회원님들께 보낼 내용"></textarea>
+    <div class="hint">보내면 회원 앱 맨 위에 공지 카드가 뜨고, 알림을 켠 회원님께는 푸시도 가요. 회원님이 ✕를 누르면 그 회원님 화면에서만 닫혀요.</div>
+    <button class="btn pri block" style="margin-top:8px" data-act="noticesend">회원 전체에게 보내기</button>
+  </div><div class="card">
     <label class="f">트레이너 이름 (문구에 들어가요)</label><input class="i" id="s_name" value="${esc(s.trainerName)}">
     <div class="row"><div><label class="f">평일 첫 수업</label><input class="i" type="time" id="s_open" value="${esc(s.openTime)}"></div>
     <div><label class="f">평일 마감</label><input class="i" type="time" id="s_close" value="${esc(s.closeTime)}"></div></div>
@@ -684,6 +692,11 @@ function vSettings(){
     <label class="f">한 회원 주당 최대 예약 (0 = 제한 없음)</label><input class="i" id="s_max" inputmode="numeric" value="${esc(s.maxPerWeek ?? 2)}">
     <div class="hint">월~일 기준이에요. 취소된 수업은 세지 않고, 완료·노쇼·당일취소는 세요.</div>
     <label class="f">회원이 직접 변경·취소할 수 있는 마감 (수업 몇 시간 전까지)</label><input class="i" id="s_cut" inputmode="numeric" value="${esc(s.cutoffHours ?? 4)}">
+    <div class="hint">예: 24로 하면 수업 전날 같은 시간까지만 앱에서 바꿀 수 있고, 당일에는 트레이너에게 연락해야 해요.</div>
+    <label class="f">회원이 앱에서 할 수 있는 횟수 (한 주에, 수업이 있는 주 기준)</label>
+    <div class="row"><label style="flex:1;font-size:13px;color:var(--sub)">취소<input class="i" id="s_cpw" inputmode="numeric" value="${esc(s.cancelPerWeek ?? '')}" placeholder="제한 없음"></label>
+      <label style="flex:1;font-size:13px;color:var(--sub)">시간 변경<input class="i" id="s_mpw" inputmode="numeric" value="${esc(s.movePerWeek ?? '')}" placeholder="제한 없음"></label></div>
+    <div class="hint">빈칸이면 제한 없음, 0이면 앱에서 못 하고 트레이너에게 연락하라고 떠요. 회원끼리 하는 변경 요청(교환)과 선생님이 직접 바꾼 건 세지 않아요.</div>
     <label class="f">매주 막아 둘 시간 (그 시간만 예약 불가)</label>
     <div id="blkList"></div>
     <div class="row" style="margin-top:6px"><select class="i" id="bk_dow">${[1,2,3,4,5,6,0].map(i=>`<option value="${i}">${DOW[i]}요일</option>`).join('')}</select>
@@ -1133,6 +1146,21 @@ const A = {
     const s = { ...S.settings, dateFix: nx };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; render(); toast(on ? '픽스를 풀었어요. 회원님이 다시 바꿀 수 있어요' : `${md(d)} 스케줄을 픽스했어요`); }
   },
+  async noticesend(){
+    const t = $('#nt_t').value.trim(), b = $('#nt_b').value.trim();
+    if (!b) return toast('보낼 내용을 써 주세요');
+    if (!S.sheet || S.sheet.kind !== 'noticeok') {
+      openSheet(`<h3>회원 전체에게 보낼까요?</h3><div class="msg"><b>${esc(t || '📢 공지')}</b>\n${esc(b)}</div><div class="hint">알림을 켠 회원님께는 바로 푸시가 가요. 보낸 뒤에는 되돌릴 수 없어요 (공지 카드는 내릴 수 있어요).</div>
+        <div class="row" style="margin-top:10px"><button class="btn" data-act="close">아니요</button><button class="btn pri" data-act="noticesend">보내기</button></div>`, { kind:'noticeok' });
+      S._nt = { t, b }; return;
+    }
+    const { t: tt, b: bb } = S._nt || { t, b };
+    try { const r = await API('adminNotice', R.tok, tt, bb); S.settings = { ...S.settings, notice: { id:String(Date.now()), title: tt || '📢 공지', body: bb } }; closeSheet(); render(); toast(`보냈어요 · 푸시 ${r.sent}명 / 전체 ${r.total}명`); }
+    catch(e){ toast(errMsg(e)); }
+  },
+  async noticeoff(){
+    try { await API('adminNotice', R.tok, '', ''); const s = { ...S.settings }; delete s.notice; S.settings = s; render(); toast('공지를 내렸어요'); } catch(e){ toast(errMsg(e)); }
+  },
   async keepbk(){
     const b = S.bookings[S.sheet.id]; if (!b) return;
     if (await save(()=>S.db.doc('bookings/'+b.id).update({ cancelReq: null }))) { toast('취소 희망을 지웠어요 (수업 유지)'); closeSheet(); render(); }
@@ -1239,7 +1267,7 @@ const A = {
     if ($('#s_we').checked && toMin($('#s_wec').value) <= toMin($('#s_weo').value)) return toast('주말 마감이 주말 첫 수업보다 늦어야 해요');
     const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
       closedDays, blockedSlots:[...(S.blkDraft||[])], lateDeduct:$('#s_late').checked, policy:$('#s_policy').value.trim(), remindTpl:$('#s_rem').value,
-      changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
+      changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), cancelPerWeek:$('#s_cpw').value.trim()===''?'':Math.max(0, parseInt($('#s_cpw').value,10)||0), movePerWeek:$('#s_mpw').value.trim()===''?'':Math.max(0, parseInt($('#s_mpw').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; toast('설정을 저장했어요 · 시간표가 바뀌면 기존 수업은 새 시간으로 옮기고 회원에게 알려요'); render(); }
   }
 };
