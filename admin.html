@@ -263,7 +263,7 @@ function rawGrid(d){
   const u1 = Math.max(10, Number(s.unit)||60), u2 = Math.max(10, Number(s.unit2)||50);
   const st = splitOf(d);
   const split = s.splitOn ? Math.min(Math.max(toMin(st), open), close) : close;
-  for (let m = open; m + u1 <= split; m += Math.min(30, u1)) out.push(fromMin(m));   // 낮은 30분마다 시작 (수업은 두 칸)
+  for (let m = open; m + u1 <= split; m += (s.step30 === false ? u1 : Math.min(30, u1))) out.push(fromMin(m));   // 낮은 30분마다 시작 (수업은 두 칸)
   if (s.splitOn) {
     const ext = ((s.dateExt||{})[d]) || [];
     let n = 0; for (let m = split; m + u2 <= close; m += u2) n++;
@@ -692,6 +692,8 @@ function vSettings(){
     <div><label class="f">주말 마감</label><input class="i" type="time" id="s_wec" value="${esc(s.weekendClose)}"></div></div>
     <div class="hint">마감은 마지막 수업이 끝나는 시각이에요. 18:00이면 17:00 수업이 마지막이에요.</div>
     <label class="f">수업 단위</label><select class="i" id="s_unit">${[30,40,50,60,90].map(u=>`<option value="${u}" ${Number(s.unit)===u?'selected':''}>${u}분</option>`).join('')}</select>
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_s30" ${s.step30!==false?'checked':''} style="width:18px;height:18px"> 30분 단위로 시작 가능 (예: 17:30 시작)</label>
+    <div class="hint">끄면 회원은 정시(17:00, 18:00…)에만 예약할 수 있어요. 이미 잡힌 :30 수업은 그대로 있어요.</div>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_split" ${s.splitOn?'checked':''} style="width:18px;height:18px"> 특정 시간부터 수업 단위 바꾸기</label>
     <div class="row"><div><label class="f">이 시간부터</label><input class="i" type="time" id="s_splitt" value="${esc(s.splitTime)}"></div>
     <div><label class="f">바뀐 단위</label><select class="i" id="s_unit2">${[30,40,50,60,90].map(u=>`<option value="${u}" ${Number(s.unit2)===u?'selected':''}>${u}분</option>`).join('')}</select></div></div>
@@ -1299,7 +1301,7 @@ const A = {
     const open = $('#s_open').value, close = $('#s_close').value;
     if (toMin(close) <= toMin(open)) return toast('마감 시간이 첫 수업보다 늦어야 해요');
     if ($('#s_we').checked && toMin($('#s_wec').value) <= toMin($('#s_weo').value)) return toast('주말 마감이 주말 첫 수업보다 늦어야 해요');
-    const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
+    const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, step30:$('#s_s30').checked, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
       closedDays, blockedSlots:[...(S.blkDraft||[])], lateDeduct:$('#s_late').checked, policy:$('#s_policy').value.trim(), remindTpl:$('#s_rem').value,
       changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), autoFix:$('#s_afix').checked, moveSameDayHours:$('#s_msd').value.trim()===''?'':Math.max(0, parseInt($('#s_msd').value,10)||0), cancelPerWeek:$('#s_cpw').value.trim()===''?'':Math.max(0, parseInt($('#s_cpw').value,10)||0), movePerWeek:$('#s_mpw').value.trim()===''?'':Math.max(0, parseInt($('#s_mpw').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; toast('설정을 저장했어요 · 시간표가 바뀌면 기존 수업은 새 시간으로 옮기고 회원에게 알려요'); render(); }
