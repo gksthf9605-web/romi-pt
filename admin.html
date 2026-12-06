@@ -233,7 +233,7 @@ document.addEventListener('click', e => {
 const DEFAULTS = {
   trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4, cancelPerWeek:4, movePerWeek:6, autoFix:true, moveSameDayHours:4,
   inviteTpl:'[{트레이너} 트레이너 PT 예약 안내]\n{이름} 회원님, 이제 PT 예약·변경을 아래 링크에서 직접 하실 수 있어요!\n\n{링크}\n\n① 링크 열기 → ② 전화번호 입력 → ③ 이름 확인하고 비밀번호 숫자 4자리 만들기\n📲 가입 후 화면 위 [📲 앱] 버튼을 누르면 홈 화면에 추가하는 방법이 나와요.\n※ {규정}',
-  policy:'일정 변경·취소는 수업 4시간 전까지 부탁드려요. 그 이후 취소와 노쇼는 1회 차감됩니다.',
+  policy:'',
   remindTpl:'안녕하세요 {이름} 회원님! {트레이너} 트레이너입니다 :)\n{언제} {날짜}({요일}) {시간} PT 수업 예정이에요.\n변경이 필요하시면 미리 말씀 부탁드려요! (남은 횟수 {남은횟수}회)',
   changeTpl:'{이름} 회원님, PT 일정이 {날짜}({요일}) {시간}으로 변경되었어요. 확인 부탁드려요!',
   waitTpl:'{이름} 회원님! 대기하셨던 {날짜}({요일}) {시간} 자리가 났어요. 예약 원하시면 답장 주세요 :)',
@@ -657,6 +657,19 @@ async function loadTrainers(){
   try { S.tlist = await API('adminTrainers', R.tok); } catch(e){ S.tlist = []; toast('선생님 목록을 못 불러왔어요: ' + errMsg(e)); }
   if (S.tab === 'settings') render();
 }
+function policyText(s = S.settings) {
+  const num = v => (v === '' || v === null || v === undefined || isNaN(Number(v))) ? null : Math.max(0, Number(v));
+  const h = num(s.moveSameDayHours), c = num(s.cancelPerWeek), m = num(s.movePerWeek);
+  const out = [];
+  if (s.autoFix !== false) out.push(h === null ? '취소·시간 변경은 수업 전날 밤 12시까지 가능해요.' : `취소는 수업 전날 밤 12시까지, 시간 변경은 수업 ${h}시간 전까지 가능해요.`);
+  else out.push(`일정 변경·취소는 수업 ${num(s.cutoffHours) || 0}시간 전까지 부탁드려요.`);
+  out.push(s.lateDeduct === false ? '노쇼는 1회 차감됩니다.' : '그 이후 취소와 노쇼는 1회 차감됩니다.');
+  const lim = [c !== null ? `취소 ${c}번` : '', m !== null ? `변경 ${m}번` : ''].filter(Boolean).join(', ');
+  if (lim) out.push(`앱에서는 한 달에 ${lim}까지 할 수 있어요.`);
+  const extra = String(s.policy || '').trim();
+  if (extra && !/차감|시간 전까지/.test(extra)) out.push(extra);
+  return out.join(' ');
+}
 function vSettings(){
   S.blkDraft = [...(S.settings.blockedSlots||[])]; setTimeout(drawBlk, 0);
   const s = S.settings, cd = s.closedDays||[];
@@ -715,7 +728,9 @@ function vSettings(){
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_late" ${s.lateDeduct?'checked':''} style="width:18px;height:18px"> 당일 취소도 1회 차감</label>
   </div>
   <div class="card">
-    <label class="f">변경 규정 (빈 시간 문구 끝에 붙어요)</label><textarea class="i" id="s_policy">${esc(s.policy)}</textarea>
+    <label class="f">회원 규정 (위 설정대로 자동으로 써져요)</label><div class="notice" style="text-align:left;margin:0 0 6px;padding:12px 14px;font-size:13px">※ ${esc(policyText())}</div>
+    <label class="f">규정 뒤에 덧붙일 말 (선택)</label><textarea class="i" id="s_policy" placeholder="예: 늦으시면 미리 연락 주세요">${esc(/차감|시간 전까지/.test(s.policy||'') ? '' : (s.policy||''))}</textarea>
+    <div class="hint">회원 화면 맨 아래, 빈 시간 공유 문구 끝, 가입 안내 문자의 {규정}에 들어가요. 숫자를 바꾸고 '설정 저장'을 누르면 같이 바뀌어요.</div>
     <label class="f">리마인드 문구</label><textarea class="i" id="s_rem" style="min-height:120px">${esc(s.remindTpl)}</textarea>
     <label class="f">일정 변경 안내 문구</label><textarea class="i" id="s_chg">${esc(s.changeTpl)}</textarea>
     <label class="f">대기 · 자리 났을 때 문구</label><textarea class="i" id="s_wait">${esc(s.waitTpl)}</textarea>
@@ -926,7 +941,7 @@ function shareText(){
   }
   const head = String(S.settings.shareHead||'').split('{트레이너}').join(S.settings.trainerName||'');
   if (!lines.length) return null;
-  return [head, '', ...lines, '', S.settings.shareTail, S.settings.policy ? `※ ${S.settings.policy}` : ''].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n').trim();
+  return [head, '', ...lines, '', S.settings.shareTail, `※ ${policyText()}`].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n').trim();
 }
 
 /* ---------- actions ---------- */
@@ -1410,7 +1425,7 @@ function inviteText(m){
   }
   return tpl
     .split('{이름}').join(m.name || '').split('{트레이너}').join(S.settings.trainerName || '')
-    .split('{링크}').join(link).split('{규정}').join(S.settings.policy || '');
+    .split('{링크}').join(link).split('{규정}').join(policyText());
 }
 
 function updateBell(){ const b = $('#pb'), s = PT.Push.state(); b.textContent = s === 'granted' ? '🔔' : '🔕'; b.style.display = (R.tok && s && !S.login) ? '' : 'none'; }
