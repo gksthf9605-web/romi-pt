@@ -190,6 +190,7 @@ textarea.i{min-height:90px;resize:vertical;line-height:1.5}
 /* ---------- utils ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ntFmt = s => esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/==(.+?)==/g,'<b style="color:#7c3aed">$1</b>').replace(/!!(.+?)!!/g,'<b style="color:#e11d48">$1</b>');
 const pad = n => String(n).padStart(2,'0');
 const ds = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
@@ -662,9 +663,11 @@ function vSettings(){
   const nt = s.notice;
   return trainerCard() + `<div class="card">
     <h3 style="margin:0 0 6px">📢 회원 전체 공지</h3>
-    ${nt ? `<div class="notice" style="margin-bottom:8px"><b>${esc(nt.title)}</b><br>${esc(nt.body).replace(/\n/g,'<br>')}<div style="margin-top:6px"><button class="link" data-act="noticeoff">공지 내리기</button></div></div>` : ''}
+    ${nt ? `<div class="notice" style="margin-bottom:8px"><b>${esc(nt.title)}</b><br>${ntFmt(nt.body).replace(/\n/g,'<br>')}<div style="margin-top:6px"><button class="link" data-act="noticeoff">공지 내리기</button></div></div>` : ''}
     <input class="i" id="nt_t" placeholder="제목 (예: 📢 예약 변경·취소 안내)" value="">
+    <div class="row" style="margin-top:6px;gap:6px;justify-content:flex-start"><button class="btn sm" style="flex:0 0 auto" data-act="ntwrap" data-m="**"><b>굵게</b></button><button class="btn sm" style="flex:0 0 auto;color:#7c3aed" data-act="ntwrap" data-m="=="><b>보라</b></button><button class="btn sm" style="flex:0 0 auto;color:#e11d48" data-act="ntwrap" data-m="!!"><b>빨강</b></button><button class="btn sm" style="flex:0 0 auto" data-act="ntprev">미리보기</button></div>
     <textarea class="i" id="nt_b" rows="6" style="margin-top:6px" placeholder="회원님들께 보낼 내용"></textarea>
+    <div class="hint">강조할 글자를 손가락으로 선택하고 [굵게]·[보라]·[빨강]을 누르세요. 글에 **, ==, !! 표시가 붙는데, 회원님 화면에서는 표시 없이 굵은 글씨·색 글씨로 보여요.</div>
     <div class="hint">보내면 회원 앱 맨 위에 공지 카드가 뜨고, 알림을 켠 회원님께는 푸시도 가요. 회원님이 ✕를 누르면 그 회원님 화면에서만 닫혀요.</div>
     <button class="btn pri block" style="margin-top:8px" data-act="noticesend">회원 전체에게 보내기</button>
   </div><div class="card">
@@ -1150,11 +1153,23 @@ const A = {
     const s = { ...S.settings, dateFix: nx };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; render(); toast(on ? '픽스를 풀었어요. 회원님이 다시 바꿀 수 있어요' : `${md(d)} 스케줄을 픽스했어요`); }
   },
+  ntwrap(el){
+    const ta = $('#nt_b'), m = el.dataset.m, a = ta.selectionStart, z = ta.selectionEnd;
+    if (a === z) return toast('강조할 글자를 먼저 선택해 주세요');
+    const v = ta.value, sel = v.slice(a, z);
+    ta.value = v.slice(0, a) + m + sel + m + v.slice(z);
+    ta.focus(); ta.setSelectionRange(a, z + m.length * 2);
+  },
+  ntprev(){
+    const t = $('#nt_t').value.trim(), b = $('#nt_b').value.trim();
+    if (!b) return toast('내용을 먼저 써 주세요');
+    openSheet(`<h3>회원님 화면 미리보기</h3><div class="card" style="border-color:var(--acc);background:var(--acc-soft)"><b>${esc(t || '📢 공지')}</b><div style="margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.55">${ntFmt(b)}</div></div><button class="btn block" style="margin-top:10px" data-act="close">닫기</button>`, { kind:'ntprev' });
+  },
   async noticesend(){
     const t = $('#nt_t').value.trim(), b = $('#nt_b').value.trim();
     if (!b) return toast('보낼 내용을 써 주세요');
     if (!S.sheet || S.sheet.kind !== 'noticeok') {
-      openSheet(`<h3>회원 전체에게 보낼까요?</h3><div class="msg"><b>${esc(t || '📢 공지')}</b>\n${esc(b)}</div><div class="hint">알림을 켠 회원님께는 바로 푸시가 가요. 보낸 뒤에는 되돌릴 수 없어요 (공지 카드는 내릴 수 있어요).</div>
+      openSheet(`<h3>회원 전체에게 보낼까요?</h3><div class="msg"><b>${esc(t || '📢 공지')}</b>\n${ntFmt(b)}</div><div class="hint">알림을 켠 회원님께는 바로 푸시가 가요. 보낸 뒤에는 되돌릴 수 없어요 (공지 카드는 내릴 수 있어요).</div>
         <div class="row" style="margin-top:10px"><button class="btn" data-act="close">아니요</button><button class="btn pri" data-act="noticesend">보내기</button></div>`, { kind:'noticeok' });
       S._nt = { t, b }; return;
     }

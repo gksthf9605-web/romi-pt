@@ -123,6 +123,7 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--sub);margin:12p
 const INVITE = (new URLSearchParams(location.search).get('c') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ntFmt = s => esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/==(.+?)==/g,'<b style="color:#7c3aed">$1</b>').replace(/!!(.+?)!!/g,'<b style="color:#e11d48">$1</b>');
 const pad = n => String(n).padStart(2,'0');
 const ds = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
@@ -237,7 +238,7 @@ function render(){
       <div class="hint" style="margin-top:8px">추가로 피드백 사항이 있으면 카톡으로 남겨 주세요. 다음 수업 때 큰 도움이 돼요!</div></div>` : ''}
     ${M.fbDone === 1 ? `<div class="card" style="text-align:center">감사합니다! 💜 ${esc(v.trainer)}쌤에게 전달했어요.</div>` : ''}
     ${v.notice && noticeSeen() !== v.notice.id ? `<div class="card" style="border-color:var(--acc);background:var(--acc-soft);position:relative"><button class="link" data-act="noticex" data-id="${esc(v.notice.id)}" style="position:absolute;top:10px;right:12px;font-size:18px;text-decoration:none;color:var(--mut,#888)" aria-label="닫기">✕</button>
-      <b>${esc(v.notice.title)}</b><div style="margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.55">${esc(v.notice.body)}</div></div>` : ''}
+      <b>${esc(v.notice.title)}</b><div style="margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.55">${ntFmt(v.notice.body)}</div></div>` : ''}
     ${v.me.remaining > 0 && v.me.remaining <= 5 && reregHidden() !== String(v.me.remaining) ? `<div class="card" style="border-color:var(--acc);background:var(--acc-soft);position:relative"><button class="link" data-act="rereg" data-n="${v.me.remaining}" style="position:absolute;top:10px;right:12px;font-size:18px;text-decoration:none;color:var(--mut,#888)" aria-label="닫기">✕</button>
       <b>📣 남은 PT가 ${v.me.remaining}회예요</b>
       <div class="hint" style="margin-top:6px">재등록 상담은 ${esc(v.trainer)}쌤에게 편하게 말씀해 주세요. 미리 이야기하면 수업이 끊기지 않아요!</div></div>` : ''}
