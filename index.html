@@ -300,12 +300,14 @@ function vBook(){
   if (!d) return h + `<div class="empty">예약할 수 있는 날이 없어요.</div>`;
   const wc = v.weeks[mondayOf(d.date)] || 0;
   if (v.max) h += `<div class="wk">${md(mondayOf(d.date))} 주 예약 ${wc}/${v.max}회${wc>=v.max?' · 이 주는 다 찼어요':''}</div>`;
-  if (v.max && wc >= v.max && !M.moving) h += `<div class="note">이번 주 ${v.max}회 예약을 다 하셨어요. <b>추가 수업을 원하시면 트레이너에게 문의해 주세요.</b></div>`;
+  if (v.max && wc >= v.max && !M.moving) h += `<div class="note">이번 주 ${v.max}회 예약을 다 하셨어요. 시간을 바꾸려면 <b>'내 예약 ✓' 옆 [변경]</b>을 눌러 주세요. 추가 수업은 트레이너에게 문의해 주세요.</div>`;
   if (d.off) h += `<div class="banner">${esc(d.off==='휴무 요일'?'휴무':d.off)} · 예약을 받지 않는 날이에요.</div>`;
   else if (d.fix) h += `<div class="note">📌 이 날은 스케줄이 확정됐어요. 예약·변경이 필요하면 트레이너에게 문의해 주세요.</div>`;
   else if (!d.slots.length) h += `<div class="empty">남은 시간이 없어요.</div>`;
   h += d.slots.map(s => {
-    if (s.st === 'mine') return `<div class="slot mine"><div class="t">${s.time}</div><div class="s">내 예약 ✓</div></div>`;
+    if (s.st === 'mine') { const mb = M.v.mine.find(x => x.id === s.id);
+      const canMv = !M.moving && mb && mb.mOk !== false && mb.changeable && mb.mLeft !== 0;
+      return `<div class="slot mine"><div class="t">${s.time}</div><div class="s">내 예약 ✓</div>${canMv ? `<div class="acts"><button class="btn sm" data-act="move" data-id="${mb.id}">변경</button></div>` : ''}</div>`; }
     if (s.fix && s.st !== 'mine') return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div></div>`;
     if (s.st === 'blocked') return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div><div class="acts">
       ${M.moving ? '' : `<button class="btn sm" data-act="swapask" data-t="${s.time}">변경 요청</button>`}
@@ -338,11 +340,11 @@ function vMine(){
   h += `<div class="sec">내 수업 가능 시간</div><div class="card">${v.me.avail ? esc(availText(v.me.avail)) : '<span class="sub">아직 입력하지 않았어요.</span>'}<div class="row"><button class="btn" data-act="editavail">${v.me.avail?'수정':'입력하기'}</button></div></div>`;
   h += `<div class="sec">다가오는 수업</div>`;
   h += v.mine.length ? v.mine.map(b => `<div class="card"><b>${when(b.date,b.time)}</b>${b.fixed?'<span class="chip">매주 고정</span>':''}
-      ${b.fixDay ? `<span class="chip">변경 불가</span>${b.cancelReq ? `<div class="hint">취소 희망을 보냈어요. 트레이너가 확인하고 연락드려요.</div>` : `<div class="hint">스케줄이 확정된 날이라 변경할 수 없어요.</div><div class="row"><button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button></div>`}`
+      ${b.fixDay ? `<span class="chip">변경 불가</span>${b.cancelReq ? `<div class="hint">취소 희망을 보냈어요. 트레이너가 확인하고 연락드려요.</div>` : `<div class="hint">${(b.manFix ?? (v.days.find(x => x.date === b.date) || {}).fix) ? '스케줄이 확정된 날이라 변경할 수 없어요.' : `수업 당일이라 앱에서 바꿀 수 없어요${v.lim && v.lim.md !== '' && v.lim.md != null ? ` (시간 변경은 수업 ${esc(String(v.lim.md))}시간 전까지)` : ''}. 꼭 취소해야 하면 '취소 희망'을 눌러 주세요.`}</div><div class="row"><button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button></div>`}`
       : b.changeable ? `<div class="row">${!b.cOk ? (b.cancelReq ? `<button class="btn" disabled>취소 희망 보냄</button>` : `<button class="btn" data-act="cancelreq" data-id="${b.id}">취소 희망</button>`) : b.cLeft === 0 ? `<button class="btn" disabled>취소 불가</button>` : `<button class="btn bad" data-act="cancel" data-id="${b.id}">취소</button>`}${b.mLeft === 0 ? `<button class="btn" disabled>변경 불가</button>` : `<button class="btn" data-act="move" data-id="${b.id}">시간 변경</button>`}</div>
         ${!b.cOk ? `<div class="hint">수업 당일이라 앱에서 취소는 안 돼요. 시간 변경은 수업 ${esc(String(v.lim && v.lim.md))}시간 전까지 할 수 있어요.</div>` : ''}
-        ${b.cLeft === 0 || b.mLeft === 0 ? `<div class="hint">이번 주 앱 ${[b.cLeft === 0 ? '취소' : '', b.mLeft === 0 ? '변경' : ''].filter(Boolean).join('·')} 횟수를 다 썼어요. 필요하면 트레이너에게 연락해 주세요.</div>`
-          : (b.cLeft !== null || b.mLeft !== null) ? `<div class="hint">이 주 앱에서 ${[b.cLeft !== null ? `취소 ${b.cLeft}번` : '', b.mLeft !== null ? `변경 ${b.mLeft}번` : ''].filter(Boolean).join(' · ')} 더 할 수 있어요.</div>` : ''}`
+        ${b.cLeft === 0 || b.mLeft === 0 ? `<div class="hint">${Number(b.date.slice(5,7))}월 앱 ${[b.cLeft === 0 ? '취소' : '', b.mLeft === 0 ? '변경' : ''].filter(Boolean).join('·')} 횟수를 다 썼어요. 필요하면 트레이너에게 연락해 주세요.</div>`
+          : ((b.cOk && b.cLeft !== null) || b.mLeft !== null) ? `<div class="hint">${Number(b.date.slice(5,7))}월에 앱에서 ${[b.cOk && b.cLeft !== null ? `취소 ${b.cLeft}번` : '', b.mLeft !== null ? `변경 ${b.mLeft}번` : ''].filter(Boolean).join(' · ')} 더 할 수 있어요.</div>` : ''}`
         : `<div class="hint">수업 ${v.cutoff}시간 전부터는 여기서 바꿀 수 없어요. 트레이너에게 연락해 주세요.</div>`}</div>`).join('')
     : `<div class="empty">예약된 수업이 없어요.<br><button class="btn pri" style="margin-top:10px" data-act="tab" data-t="book">예약하러 가기</button></div>`;
   const ww = v.waits.filter(w => !w.free && !w.req);

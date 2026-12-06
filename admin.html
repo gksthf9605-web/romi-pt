@@ -230,7 +230,7 @@ document.addEventListener('click', e => {
   cells.forEach(x => x.classList.toggle('on', !allOn));
 });
 const DEFAULTS = {
-  trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4, cancelPerWeek:1, movePerWeek:1, autoFix:true, moveSameDayHours:6,
+  trainerName:'로미', openTime:'10:00', blockedSlots:['1-14:00|회의','4-14:00|회의'], dateBlocks:[], closeTime:'23:00', unit:60, windowOn:true, openWeeks:1, openDow:1, openAt:'00:00', maxPerWeek:2, weekendOn:true, weekendOpen:'10:00', weekendClose:'18:00', splitOn:true, splitTime:'18:00', daySplit:{'3':'17:00'}, unit2:50, closedDays:[], lateDeduct:true, cutoffHours:4, cancelPerWeek:4, movePerWeek:6, autoFix:true, moveSameDayHours:4,
   inviteTpl:'[{트레이너} 트레이너 PT 예약 안내]\n{이름} 회원님, 이제 PT 예약·변경을 아래 링크에서 직접 하실 수 있어요!\n\n{링크}\n\n① 링크 열기 → ② 전화번호 입력 → ③ 이름 확인하고 비밀번호 숫자 4자리 만들기\n📲 가입 후 화면 위 [📲 앱] 버튼을 누르면 홈 화면에 추가하는 방법이 나와요.\n※ {규정}',
   policy:'일정 변경·취소는 수업 4시간 전까지 부탁드려요. 그 이후 취소와 노쇼는 1회 차감됩니다.',
   remindTpl:'안녕하세요 {이름} 회원님! {트레이너} 트레이너입니다 :)\n{언제} {날짜}({요일}) {시간} PT 수업 예정이에요.\n변경이 필요하시면 미리 말씀 부탁드려요! (남은 횟수 {남은횟수}회)',
@@ -697,7 +697,7 @@ function vSettings(){
     <div id="cutwrap" style="${s.autoFix!==false?'display:none':''}">
     <label class="f">회원이 직접 변경·취소할 수 있는 마감 (수업 몇 시간 전까지)</label><input class="i" id="s_cut" inputmode="numeric" value="${esc(s.cutoffHours ?? 4)}">
     <div class="hint">자동 픽스를 끈 경우에만 쓰여요. 예: 4면 수업 4시간 전까지 앱에서 바꿀 수 있어요.</div></div>
-    <label class="f">회원이 앱에서 할 수 있는 횟수 (한 주에, 수업이 있는 주 기준)</label>
+    <label class="f">회원이 앱에서 할 수 있는 횟수 (한 달에, 수업이 있는 달 기준)</label>
     <div class="row"><label style="flex:1;font-size:13px;color:var(--sub)">취소<input class="i" id="s_cpw" inputmode="numeric" value="${esc(s.cancelPerWeek ?? '')}" placeholder="제한 없음"></label>
       <label style="flex:1;font-size:13px;color:var(--sub)">시간 변경<input class="i" id="s_mpw" inputmode="numeric" value="${esc(s.movePerWeek ?? '')}" placeholder="제한 없음"></label></div>
     <div class="hint">빈칸이면 제한 없음, 0이면 앱에서 못 하고 트레이너에게 연락하라고 떠요. 회원끼리 하는 변경 요청(교환)과 선생님이 직접 바꾼 건 세지 않아요.</div>
