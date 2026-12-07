@@ -263,7 +263,8 @@ function rawGrid(d){
   const u1 = Math.max(10, Number(s.unit)||60), u2 = Math.max(10, Number(s.unit2)||50);
   const st = splitOf(d);
   const split = s.splitOn ? Math.min(Math.max(toMin(st), open), close) : close;
-  for (let m = open; m + u1 <= split; m += (s.step30 === false ? u1 : Math.min(30, u1))) out.push(fromMin(m));   // 낮은 30분마다 시작 (수업은 두 칸)
+  const st30 = s.step30 === false ? u1 : Math.min(30, u1), lastM = split < close ? split - st30 : split - u1;
+  for (let m = open; m <= lastM; m += st30) out.push(fromMin(m));   // 낮은 30분마다 시작 (수업은 두 칸), 저녁이 있으면 저녁 시작 30분 전까지
   if (s.splitOn) {
     const ext = ((s.dateExt||{})[d]) || [];
     let n = 0; for (let m = split; m + u2 <= close; m += u2) n++;
@@ -375,7 +376,9 @@ function fixedOn(d){
   for (const f of Object.values(S.fixed)){
     if (Number(f.dow)!==dow(d) || d < (f.startDate||'') || !S.members[f.memberId]) continue;
     if (Object.values(S.bookings).some(b => b.fixedId===f.id && b.fixedDate===d)) continue;
-    const v = { id:`fx_${f.id}_${d}`, virtual:true, fixedId:f.id, fixedDate:d, memberId:f.memberId, date:d, time:fixedTime(d, f.time), status:'booked', deducted:false, reminded:false, note:'', ...(S.members[f.memberId]?.half ? { half:true } : {}) };
+    const tm = fixedTime(d, f.time);
+    if (Object.values(S.bookings).some(b => b.memberId===f.memberId && ((b.date===d && b.time===tm && b.status!=='canceled') || (b.fixedId && b.fixedDate===d && (b.time===tm || b.origTime===tm)))) || out.some(b => b.memberId===f.memberId && b.time===tm)) continue;   // 같은 회원 같은 시간은 한 번만
+    const v = { id:`fx_${f.id}_${d}`, virtual:true, fixedId:f.id, fixedDate:d, memberId:f.memberId, date:d, time:tm, status:'booked', deducted:false, reminded:false, note:'', ...(S.members[f.memberId]?.half ? { half:true } : {}) };
     S.vmap[v.id] = v; out.push(v);
   }
   return out;
@@ -420,6 +423,7 @@ function planDay(d, over){
 }
 async function materialize(id){
   const v = S.vmap[id]; if (!v) return id;
+  const ex = Object.values(S.bookings).find(b => b.fixedId===v.fixedId && b.fixedDate===v.fixedDate); if (ex) return ex.id;
   const data = { memberId:v.memberId, date:v.date, time:v.time, status:'booked', deducted:false, reminded:false, note:'', fixedId:v.fixedId, fixedDate:v.fixedDate, createdAt:Date.now(), ...(v.half ? { half:true } : {}) };
   let ref; if (!await save(async()=>{ ref = await S.db.collection('bookings').add(data); })) return null;
   S.bookings[ref.id] = { id:ref.id, ...data }; delete S.vmap[id];
@@ -521,7 +525,7 @@ function vSchedule(){
   const d = S.day, list = onDate(d);
   if (S.settings.splitOn && !(S.settings.weekendOn && isWeekend(d)) && d >= t) {
     const cur = splitOf(d), own = !!(S.settings.dateSplit || {})[d];
-    h += `<div class="splitbar">50분 수업 시작 ${['17:00','18:00'].map(v=>`<button class="${cur===v?'on':''}" data-act="setsplit" data-v="${v}">${v}</button>`).join('')}<span style="font-weight:500">${own?'이 날만 설정됨':'기본값'}</span></div>`;
+    h += `<div class="splitbar">50분 수업 시작 ${['17:00','17:30','18:00'].map(v=>`<button class="${cur===v?'on':''}" data-act="setsplit" data-v="${v}">${v}</button>`).join('')}<span style="font-weight:500">${own?'이 날만 설정됨':'기본값'}</span></div>`;
   }
   if (S.settings.weekendOn && isWeekend(d) && d >= t) {
     const cur = (S.settings.dateOpen||{})[d] || S.settings.weekendOpen, own = !!(S.settings.dateOpen||{})[d];
@@ -1270,7 +1274,8 @@ const A = {
     const mid = S.sheet.id, dw = Number($('#fx_dow').value), t = $('#fx_t').value;
     if (!t) return toast('시간을 넣어 주세요');
     const clash = Object.values(S.fixed).find(f => Number(f.dow)===dw && f.time===t && S.members[f.memberId]);
-    if (clash) return toast(`그 시간은 ${mname(clash.memberId)} 회원님 고정이에요`);
+    if (clash) return toast(clash.memberId===mid ? '이미 그 시간에 고정돼 있어요' : `그 시간은 ${mname(clash.memberId)} 회원님 고정이에요`);
+    if (S._fxBusy) return; S._fxBusy = true; setTimeout(()=>{ S._fxBusy = false; }, 2500);   // 두 번 눌려도 한 번만
     if (await save(()=>S.db.collection('fixed').add({ memberId:mid, dow:dw, time:t, startDate:todayStr(), createdAt:Date.now() }))) { toast(`매주 ${DOW[dw]}요일 ${t} 고정했어요`); memberSheet(mid); render(); }
   },
   async unfix(el){
