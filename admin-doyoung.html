@@ -347,7 +347,8 @@ function drawBlk(){
   const el = $('#blkList'); if (!el) return;
   el.innerHTML = (S.blkDraft||[]).length ? S.blkDraft.map((k,i)=>`<div class="offrow"><span>${blkLabel(k)}</span><button class="btn" data-act="delblk" data-i="${i}">해제</button></div>`).join('') : '<div class="hint">없어요.</div>';
 }
-const offType = d => S.off[d] || ((S.settings.closedDays||[]).includes(dow(d)) ? '휴무 요일' : null);
+const closed13 = d => S.settings.closed13 !== false && dow(d) === 0 && [1,3].includes(Math.ceil(Number(String(d).slice(8,10)) / 7));   // 매달 첫째·셋째 일요일 휴관
+const offType = d => S.off[d] || ((S.settings.closedDays||[]).includes(dow(d)) ? '휴무 요일' : closed13(d) ? '휴관일' : null);
 const waitsAt = (d,t) => Object.values(S.waits).filter(w => w.date===d && w.time===t && S.members[w.memberId]).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
 const blkReqN = (d,t) => waitsAt(d,t).filter(w => w.req).length;
 const bkWhen = b => b ? `${md(b.date)}(${DOW[dow(b.date)]}) ${b.time}` : '';
@@ -377,7 +378,7 @@ const overMax = (mid, d, except) => { const mx = Number(S.settings.maxPerWeek)||
 const maxMsg = (mid) => `${mname(mid)} 회원님은 그 주에 이미 ${Number(S.settings.maxPerWeek)}회 예약돼 있어요 (주 최대 ${Number(S.settings.maxPerWeek)}회)`;
 function fixedOn(d){
   const out = [];
-  if (isHoliday(d)) return out;   // 공휴일엔 고정 수업이 안 잡혀요
+  if (isHoliday(d) || closed13(d)) return out;   // 공휴일·휴관일엔 고정 수업이 안 잡혀요
   for (const f of Object.values(S.fixed)){
     if (Number(f.dow)!==dow(d) || d < (f.startDate||'') || !S.members[f.memberId]) continue;
     if (Object.values(S.bookings).some(b => b.fixedId===f.id && b.fixedDate===d)) continue;
@@ -515,7 +516,7 @@ function vSchedule(){
   for (let i=0;i<7;i++){
     const d = addDays(ws,i), n = onDate(d).filter(active).length, ot = offType(d);
     h += `<button class="day ${d===S.day?'on':''} ${d===t?'today':''} ${ot?'off':''}" data-act="day" data-date="${d}">
-      <span>${DOW[dow(d)]}</span><b>${parseD(d).getDate()}</b><i>${ot ? (S.off[d] ? esc(S.off[d]) : '휴무') : notOpen(d) ? '오픈 전' : (n?n+'건':'')}</i></button>`;
+      <span>${DOW[dow(d)]}</span><b>${parseD(d).getDate()}</b><i>${ot ? (S.off[d] ? esc(S.off[d]) : ot==='휴관일' ? '휴관' : '휴무') : notOpen(d) ? '오픈 전' : (n?n+'건':'')}</i></button>`;
   }
   h += `</div><div class="toolbar">
     <button class="btn" data-act="share">📋 빈 시간 문구</button>
@@ -739,6 +740,7 @@ function vSettings(){
     <label class="f" style="display:flex;align-items:center;gap:8px;margin-top:6px"><input type="checkbox" id="bk_h" style="width:18px;height:18px"> 회원에게는 '마감'으로 보이기</label>
     <div class="hint">추가·해제한 뒤 맨 아래 '설정 저장'을 눌러야 적용돼요.</div>
     <label class="f">매주 쉬는 요일 (예약이 막혀요)</label><div class="dows">${[1,2,3,4,5,6,0].map(i=>`<label class="${cd.includes(i)?'on':''}"><input type="checkbox" data-dow="${i}" ${cd.includes(i)?'checked':''}>${DOW[i]}</label>`).join('')}</div>
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_c13" ${s.closed13!==false?'checked':''} style="width:18px;height:18px"> 매달 첫째·셋째 일요일 휴관 (자동으로 쉬는 날)</label>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_late" ${s.lateDeduct?'checked':''} style="width:18px;height:18px"> 당일 취소도 1회 차감</label>
   </div>
   <div class="card">
@@ -1315,7 +1317,7 @@ const A = {
     if (toMin(close) <= toMin(open)) return toast('마감 시간이 첫 수업보다 늦어야 해요');
     if ($('#s_we').checked && toMin($('#s_wec').value) <= toMin($('#s_weo').value)) return toast('주말 마감이 주말 첫 수업보다 늦어야 해요');
     const s = { ...S.settings, trainerName:$('#s_name').value.trim(), openTime:open, closeTime:close, unit:Number($('#s_unit').value)||60, step30:$('#s_s30').checked, windowOn:$('#s_win').checked, openWeeks:Number($('#s_ow').value)||1, openDow:Number($('#s_odow').value), openAt:$('#s_oat').value||'00:00', maxPerWeek:Math.max(0, parseInt($('#s_max').value,10)||0), weekendOn:$('#s_we').checked, holiOn:$('#s_holi').checked, holidays:[...new Set((($('#s_hols').value||'').match(/\d{4}-\d{2}-\d{2}/g)||[]))].sort(), weekendOpen:$('#s_weo').value||'10:00', weekendClose:$('#s_wec').value||'18:00', splitOn:$('#s_split').checked, splitTime:$('#s_splitt').value||'18:00', daySplit:Object.fromEntries([1,2,3,4,5].map(i=>[String(i), ($('#s_ds'+i).value||'').trim()]).filter(([,v])=>/^\d{1,2}:\d{2}$/.test(v)).map(([k,v])=>[k, v.padStart(5,'0')])), unit2:Number($('#s_unit2').value)||50,
-      closedDays, blockedSlots:[...(S.blkDraft||[])], lateDeduct:$('#s_late').checked, policy:$('#s_policy').value.trim(), remindTpl:$('#s_rem').value,
+      closedDays, closed13:$('#s_c13').checked, blockedSlots:[...(S.blkDraft||[])], lateDeduct:$('#s_late').checked, policy:$('#s_policy').value.trim(), remindTpl:$('#s_rem').value,
       changeTpl:$('#s_chg').value, cutoffHours:Math.max(0, parseInt($('#s_cut').value,10)||0), autoFix:$('#s_afix').checked, moveSameDayHours:$('#s_msd').value.trim()===''?'':Math.max(0, parseInt($('#s_msd').value,10)||0), cancelPerWeek:$('#s_cpw').value.trim()===''?'':Math.max(0, parseInt($('#s_cpw').value,10)||0), movePerWeek:$('#s_mpw').value.trim()===''?'':Math.max(0, parseInt($('#s_mpw').value,10)||0), inviteTpl:$('#s_inv').value, waitTpl:$('#s_wait').value, waitOkTpl:$('#s_waitok').value, shareHead:$('#s_head').value, shareTail:$('#s_tail').value };
     if (await save(()=>S.db.doc('app/settings').set(s))) { S.settings = s; toast('설정을 저장했어요 · 시간표가 바뀌면 기존 수업은 새 시간으로 옮기고 회원에게 알려요'); render(); }
   }

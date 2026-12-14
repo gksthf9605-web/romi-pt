@@ -285,7 +285,7 @@ function vCal(v){
     if (!x) { g += `<div class="cd out"><b>${lab}</b></div>`; continue; }
     const free = x.slots.filter(s=>s.st==='free').length, mine = x.slots.some(s=>s.st==='mine');
     const cls = [d===M.day?'on':'', x.off?'off':'', mine?'mine':'', (!x.off && !free)?'full':''].join(' ');
-    g += `<button class="cd ${cls}" data-act="day" data-d="${d}"><b>${lab}</b><i>${x.off ? '휴무' : mine ? '● 예약' : free ? free+'자리' : '마감'}</i></button>`;
+    g += `<button class="cd ${cls}" data-act="day" data-d="${d}"><b>${lab}</b><i>${x.off ? (x.off==='휴관일' ? '휴관' : '휴무') : mine ? '● 예약' : free ? free+'자리' : '마감'}</i></button>`;
   }
   return `<div class="card cal"><div class="calm">${months}</div>
     <div class="calh">${['월','화','수','목','금','토','일'].map(x=>`<span>${x}</span>`).join('')}</div>
@@ -303,7 +303,7 @@ function vBook(){
   const wc = v.weeks[mondayOf(d.date)] || 0;
   if (v.max) h += `<div class="wk">${md(mondayOf(d.date))} 주 예약 ${wc}/${v.max}회${wc>=v.max?' · 이 주는 다 찼어요':''}</div>`;
   if (v.max && wc >= v.max && !M.moving) h += `<div class="note">이번 주 ${v.max}회 예약을 다 하셨어요. 시간을 바꾸려면 <b>'내 예약 ✓' 옆 [변경]</b>을 눌러 주세요. 추가 수업은 트레이너에게 문의해 주세요.</div>`;
-  if (d.off) h += `<div class="banner">${esc(d.off==='휴무 요일'?'휴무':d.off)} · 예약을 받지 않는 날이에요.</div>`;
+  if (d.off) h += `<div class="banner">${d.off==='휴관일' ? '🏢 센터 휴관일이에요 (매달 첫째·셋째 일요일)' : esc(d.off==='휴무 요일'?'휴무':d.off)+' · 예약을 받지 않는 날이에요.'}</div>`;
   else if (d.fix) h += `<div class="note">📌 이 날은 스케줄이 확정됐어요. 예약·변경이 필요하면 트레이너에게 문의해 주세요.</div>`;
   else if (!d.slots.length) h += `<div class="empty">남은 시간이 없어요.</div>`;
   h += d.slots.map(s => {
