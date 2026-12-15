@@ -95,13 +95,31 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--sub);margin:12p
 .avc.on{background:var(--acc);border-color:var(--acc)}
 .cal{padding:12px 10px}
 .calm{font-weight:800;font-size:16px;margin:0 4px 8px}
-.calh,.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.calh,.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:0}
 .calh span{text-align:center;font-size:12px;color:var(--sub);font-weight:700;padding-bottom:2px}
-.calh span:nth-child(6){color:#2563eb}.calh span:nth-child(7){color:var(--bad)}
+.calh span:nth-child(1){color:var(--bad)}.calh span:nth-child(7){color:#2563eb}
+.calnav{display:flex;align-items:center;justify-content:space-between;margin:0 2px 8px}.calnav .calm{margin:0}
+.calbox{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.calbox .calh{background:rgba(120,120,130,.08);padding:8px 0;border-bottom:1px solid var(--line)}
+.calbox .calh span{padding:0}
+.calbox .calg{padding:4px}
+.calbox .cd{border:none!important;background:transparent;border-radius:12px;min-height:54px;margin:1px}
+.calbox .cd.out{background:transparent;color:var(--mute)}.calbox .cd.out b{opacity:.55}
+.calbox .cd.past b{color:var(--ink,inherit)}
+.calbox .cd.on{background:var(--acc)}
+.calbox .cd.oth b{opacity:.35}.calbox .cd.oth{opacity:1}
+.cd{position:relative}
+.cd.oth{opacity:.4}
+.cd.past{background:var(--card)}
+.cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-top:3px}
+.calbox .cd.red b{color:var(--bad)}.calbox .cd.blue b{color:#2563eb}.calbox .cd.on b{color:inherit}
+.cdot.dn{background:#1D9E75}.cdot.ms{background:#a3a3ab}.cdot.bk{background:var(--acc)}
+.cd.on .cdot{background:var(--on-acc)}
+.calk{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--sub);margin:8px 2px 0}.calk .cdot{margin:0 4px 0 0;vertical-align:-1px}
 .cd{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 0 5px;text-align:center;display:flex;flex-direction:column;align-items:center;min-height:52px}
 .cd b{font-size:15px}
 .cd i{font-style:normal;font-size:10px;color:var(--acc);font-weight:700;margin-top:2px;white-space:nowrap}
-.cd.out{opacity:.35;border-style:dashed;background:transparent}
+.cd.out{background:rgba(120,120,130,.14);border-color:transparent;color:var(--mute)}.cd.out b{font-weight:500}
 .cd.off i{color:var(--warn)}
 .cd.full i{color:var(--mute)}
 .cd.mine{border:2px solid var(--acc)}
@@ -276,20 +294,32 @@ function vLogin(){
 function vCal(v){
   if (!v.days.length) return '';
   const by = {}; v.days.forEach(d => by[d.date] = d);
-  const first = v.days[0].date, last = v.days[v.days.length-1].date;
-  const start = mondayOf(first), end = addDays(mondayOf(last), 6);
-  const months = [...new Set(v.days.map(d => parseD(d.date).getMonth()+1))].map(m => m+'월').join(' – ');
+  const t0 = ds(new Date()), cal = v.cal || { done:[], closed:[] };
+  const done = {}, miss = {}; cal.done.forEach(x => ((x.x ? miss : done)[x.date] = (x.x ? miss : done)[x.date] || []).push(x.time));
+  const minM = addDays(t0, -120).slice(0,7), maxM = (v.days[v.days.length-1].date > t0 ? addDays(v.days[v.days.length-1].date, 31) : addDays(t0, 31)).slice(0,7);
+  if (!M.calM) M.calM = (M.pday || M.day || t0).slice(0,7);
+  const ym = M.calM, [Y, Mo] = ym.split('-').map(Number), first = `${ym}-01`;
+  let d = addDays(first, -dow(first));
+  const lastDay = ds(new Date(Y, Mo, 0)), end = addDays(lastDay, 6 - dow(lastDay));
   let g = '';
-  for (let d = start; d <= end; d = addDays(d, 1)) {
-    const x = by[d], n = parseD(d).getDate(), lab = n === 1 ? `${parseD(d).getMonth()+1}/1` : n;
-    if (!x) { g += `<div class="cd out"><b>${lab}</b></div>`; continue; }
-    const free = x.slots.filter(s=>s.st==='free').length, mine = x.slots.some(s=>s.st==='mine');
-    const cls = [d===M.day?'on':'', x.off?'off':'', mine?'mine':'', (!x.off && !free)?'full':''].join(' ');
-    g += `<button class="cd ${cls}" data-act="day" data-d="${d}"><b>${lab}</b><i>${x.off ? (x.off==='휴관일' ? '휴관' : '휴무') : mine ? '● 예약' : free ? free+'자리' : '마감'}</i></button>`;
+  for (; d <= end; d = addDays(d, 1)) {
+    const n = parseD(d).getDate(), other = d.slice(0,7) !== ym, x = by[d], cl = cal.closed.includes(d);
+    const oc = (other ? ' oth' : '') + ((cal.holi || []).includes(d) || dow(d) === 0 ? ' red' : dow(d) === 6 ? ' blue' : '');
+    if (x) {
+      const free = x.slots.filter(s=>s.st==='free').length, mine = x.slots.some(s=>s.st==='mine');
+      const cls = [d===M.day && !M.pday?'on':'', x.off?'off':'', (!x.off && !free)?'full':''].join(' ');
+      g += `<button class="cd ${cls}${oc}" data-act="day" data-d="${d}"><b>${n}</b><i>${x.off ? (x.off==='휴관일' ? '휴관일' : '휴무') : mine ? '' : free ? free+'자리' : '마감'}</i>${mine?'<span class="cdot bk"></span>':''}</button>`;
+    } else if (d < t0) {
+      g += `<button class="cd past${d===M.pday?' on':''}${cl?' off':''}${oc}" data-act="pday" data-d="${d}"><b>${n}</b>${cl?'<i>휴관일</i>':''}${done[d]?'<span class="cdot dn"></span>':miss[d]?'<span class="cdot ms"></span>':''}</button>`;
+    } else {
+      g += `<div class="cd out${cl?' off':''}${oc}"><b>${n}</b>${cl?'<i>휴관일</i>':''}</div>`;
+    }
   }
-  return `<div class="card cal"><div class="calm">${months}</div>
-    <div class="calh">${['월','화','수','목','금','토','일'].map(x=>`<span>${x}</span>`).join('')}</div>
-    <div class="calg">${g}</div></div>`;
+  const prev = ym > minM, next = ym < maxM;
+  return `<div class="card cal"><div class="calnav"><button class="btn sm" data-act="calm" data-n="-1" ${prev?'':'style="visibility:hidden"'}>‹</button><div class="calm">${Y}년 ${Mo}월</div><button class="btn sm" data-act="calm" data-n="1" ${next?'':'style="visibility:hidden"'}>›</button></div>
+    <div class="calbox"><div class="calh">${['일','월','화','수','목','금','토'].map(x=>`<span>${x}</span>`).join('')}</div>
+    <div class="calg">${g}</div></div>
+    <div class="calk"><span><span class="cdot dn"></span>수업한 날</span><span><span class="cdot bk"></span>잡힌 수업</span><span><span class="cdot ms"></span>노쇼·당일취소</span><span style="opacity:.6">회색 · 아직 안 열림</span></div></div>`;
 }
 function vBook(){
   const v = M.v;
@@ -297,6 +327,13 @@ function vBook(){
   if (!v.me.avail) h += `<div class="card"><b>수업 가능한 시간을 알려 주세요</b><div class="hint">트레이너가 일정을 잡을 때 참고해요.</div>${availGrid(null)}<button class="btn pri block" style="margin-top:10px" data-act="saveavail">저장</button></div>`;
   if (M.moving) h += `<div class="note"><b>${when(M.moving.date, M.moving.time)}</b> 수업을 옮길 시간을 골라 주세요. <button class="link" style="color:var(--acc)" data-act="stopmove">그만두기</button></div>`;
   h += vCal(v);
+  if (M.pday) {
+    const ts = (v.cal && v.cal.done || []).filter(x => x.date === M.pday);
+    h += `<div class="sec" style="margin-top:14px">${md(M.pday)}(${DOW[dow(M.pday)]}) 수업 기록</div>`;
+    h += ts.length ? ts.map(x => x.x ? `<div class="slot taken"><div class="t">${x.time}</div><div class="s">${x.x==='noshow'?'노쇼':'당일 취소'} · 1회 차감</div></div>` : `<div class="slot mine"><div class="t">${x.time}</div><div class="s">수업 완료 ✓</div></div>`).join('') : `<div class="empty">이 날은 수업이 없었어요.</div>`;
+    if (v.nextOpen) h += `<div class="hint" style="margin-top:12px">📅 ${md(addDays(v.limit,1))}부터의 예약은 <b>${esc(v.nextOpen)}</b>에 열려요.</div>`;
+    return h;
+  }
   const d = v.days.find(x => x.date === M.day);
   if (d) h += `<div class="sec" style="margin-top:14px">${md(d.date)}(${DOW[dow(d.date)]}) 시간 선택${v.me.half?' <span class="chip">집중PT</span>':''}</div>`;
   if (!d) return h + `<div class="empty">예약할 수 있는 날이 없어요.</div>`;
@@ -311,6 +348,7 @@ function vBook(){
       const canMv = !M.moving && mb && mb.mOk !== false && mb.changeable && mb.mLeft !== 0;
       return `<div class="slot mine"><div class="t">${s.time}</div><div class="s">내 예약 ✓</div>${canMv ? `<div class="acts"><button class="btn sm" data-act="move" data-id="${mb.id}">변경</button></div>` : ''}</div>`; }
     if (s.fix && s.st !== 'mine') return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div></div>`;
+    if (s.st === 'blocked' && s.hide === false) return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">🔒 ${esc(s.label || '마감')}</div></div>`;
     if (s.st === 'blocked') return `<div class="slot taken"><div class="t">${s.time}</div><div class="s">마감</div><div class="acts">
       ${M.moving ? '' : `<button class="btn sm" data-act="swapask" data-t="${s.time}">변경 요청</button>`}
       ${M.moving ? '' : s.iWait ? `<button class="btn sm" data-act="unwaitslot" data-t="${s.time}">대기 취소</button>` : `<button class="btn sm" data-act="wait" data-t="${s.time}">대기</button>`}
@@ -379,7 +417,9 @@ const H = {
   noticex(el){ try { localStorage.setItem('pt_notice' + PT.sfx, el.dataset.id); } catch (e) {} render(); },
   rereg(el){ try { localStorage.setItem('pt_rereg' + PT.sfx, el.dataset.n); } catch (e) {} render(); },
   tab(el){ M.tab = el.dataset.t; render(); window.scrollTo(0,0); },
-  day(el){ M.day = el.dataset.d; render(); },
+  day(el){ M.day = el.dataset.d; M.pday = null; render(); },
+  pday(el){ M.pday = el.dataset.d; render(); },
+  calm(el){ const [y,m] = M.calM.split('-').map(Number), d = new Date(y, m-1+Number(el.dataset.n), 1); M.calM = ds(d).slice(0,7); render(); },
   close(){ closeSheet(); },
   pushopen(){ PT.Push.openPanel(); },
   install(el){

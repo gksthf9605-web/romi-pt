@@ -59,6 +59,17 @@ nav.tabs button span{display:block;font-size:18px;margin-bottom:2px}
 .day i{display:block;font-style:normal;font-size:11px;color:var(--acc);min-height:14px;font-weight:700}
 .day.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .day.on span,.day.on i{color:#fff}
+.days.calh{margin-bottom:4px}.days.calh span{text-align:center;font-size:12px;color:var(--sub);font-weight:700}
+.days.calh span:first-child{color:var(--bad,#e11d48)}.days.calh span:last-child{color:#2563eb}
+.day.oth{opacity:.4}.day.sun b{color:var(--bad,#e11d48)}.day.sat b{color:#2563eb}.day.on b{color:inherit}
+.day i{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calbox{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px;background:var(--card)}
+.calbox .days{gap:0;margin:0;padding:4px}
+.calbox .days.calh{background:rgba(120,120,130,.08);padding:8px 0;border-bottom:1px solid var(--line)}
+.calbox .day{border:none;background:transparent;border-radius:12px;margin:1px;padding:8px 0 6px}
+.calbox .day.on{background:var(--acc)}
+.calbox .day.oth{opacity:1}.calbox .day.oth b,.calbox .day.oth i{opacity:.35}
+.calbox .day.today:not(.on) b{text-decoration:underline;text-underline-offset:3px}
 .day.today b{text-decoration:underline;text-underline-offset:3px}
 .day.off{opacity:.6}
 .day.off i{color:var(--warn)}
@@ -512,17 +523,22 @@ function refresh(){ if (S.tab !== 'settings') render(); }
 function vSchedule(){
   const t = todayStr(), ws = S.weekStart, we = addDays(ws,6);
   const closed = S.settings.closedDays || [];
+  if (!S.calM || (S._lastDay !== S.day)) { S.calM = S.day.slice(0,7); S._lastDay = S.day; }
+  const ym = S.calM, [Y, Mo] = ym.split('-').map(Number), first = `${ym}-01`;
+  const lastDay = addDays(`${Mo===12?Y+1:Y}-${String(Mo===12?1:Mo+1).padStart(2,'0')}-01`, -1);
   let h = `<div class="weekbar">
-    <button class="btn" data-act="week" data-d="-7">‹</button>
-    <div class="lbl">${md(ws)} – ${md(we)}</div>
-    <button class="btn" data-act="week" data-d="7">›</button>
-    <button class="btn" data-act="today">오늘</button></div><div class="days">`;
-  for (let i=0;i<7;i++){
-    const d = addDays(ws,i), n = onDate(d).filter(active).length, ot = offType(d);
-    h += `<button class="day ${d===S.day?'on':''} ${d===t?'today':''} ${ot?'off':''}" data-act="day" data-date="${d}">
-      <span>${DOW[dow(d)]}</span><b>${parseD(d).getDate()}</b><i>${ot ? (S.off[d] ? esc(S.off[d]) : ot==='휴관일' ? '휴관' : '휴무') : notOpen(d) ? '오픈 전' : (n?n+'건':'')}</i></button>`;
+    <button class="btn" data-act="calm" data-n="-1">‹</button>
+    <div class="lbl">${Y}년 ${Mo}월</div>
+    <button class="btn" data-act="calm" data-n="1">›</button>
+    <button class="btn" data-act="today">오늘</button></div>
+    <div class="calbox"><div class="days calh"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div><div class="days">`;
+  for (let d = addDays(first, -dow(first)), e = addDays(lastDay, 6 - dow(lastDay)); d <= e; d = addDays(d, 1)){
+    const n = onDate(d).filter(active).length, ot = offType(d), hol = isHoliday(d) && !ot;
+    const lab = ot ? (S.off[d] ? esc(S.off[d]) : ot==='휴관일' ? '휴관일' : '휴무') : n ? n+'건' : hol ? '공휴일' : '';
+    h += `<button class="day ${d===S.day?'on':''} ${d===t?'today':''} ${ot?'off':''} ${d.slice(0,7)!==ym?'oth':''} ${isHoliday(d)||dow(d)===0?'sun':dow(d)===6?'sat':''}" data-act="day" data-date="${d}">
+      <b>${parseD(d).getDate()}</b><i>${lab}</i></button>`;
   }
-  h += `</div><div class="toolbar">
+  h += `</div></div><div class="toolbar">
     <button class="btn" data-act="share">📋 빈 시간 문구</button>
     <button class="btn" data-act="newbk" data-time="">＋ 예약 추가</button>
     <button class="btn" data-act="offs">🌙 휴무·월차</button>
@@ -971,8 +987,9 @@ function shareText(){
 const A = {
   tab(el){ S.tab = el.dataset.tab; render(); window.scrollTo(0,0); },
   week(el){ S.weekStart = addDays(S.weekStart, Number(el.dataset.d)); S.day = addDays(S.day, Number(el.dataset.d)); render(); },
+  calm(el){ const [y,m] = S.calM.split('-').map(Number), x = new Date(y, m-1+Number(el.dataset.n), 1); S.calM = `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`; S._lastDay = S.day; render(); },
   today(){ S.day = todayStr(); S.weekStart = mondayOf(S.day); render(); },
-  day(el){ S.day = el.dataset.date; render(); },
+  day(el){ S.day = el.dataset.date; S.weekStart = mondayOf(S.day); render(); },
   close(){ closeSheet(); },
   share(){
     const txt = shareText();
