@@ -388,8 +388,9 @@ function openLimit(){
 const notOpen = d => { const L = openLimit(); return !!L && d > L; };
 const openLabel = d => { const o = openMomentFor(d); return `${md(o)}(${DOW[dow(o)]}) ${S.settings.openAt||'00:00'}`; };
 const weekCount = (mid, d, except) => { let n = 0; const ws = mondayOf(d); for (let i=0;i<7;i++) n += onDate(addDays(ws,i)).filter(b => b.memberId===mid && b.id!==except && active(b)).length; return n; };
-const overMax = (mid, d, except) => { const mx = Number(S.settings.maxPerWeek)||0; return mx > 0 && weekCount(mid, d, except) >= mx; };
-const maxMsg = (mid) => `${mname(mid)} 회원님은 그 주에 이미 ${Number(S.settings.maxPerWeek)}회 예약돼 있어요 (주 최대 ${Number(S.settings.maxPerWeek)}회)`;
+const maxOf = mid => { const mx = Number(S.settings.maxPerWeek)||0; return mx && S.members[mid]?.half ? mx*2 : mx; };   // 집중PT는 2배
+const overMax = (mid, d, except) => { const mx = maxOf(mid); return mx > 0 && weekCount(mid, d, except) >= mx; };
+const maxMsg = (mid) => `${mname(mid)} 회원님은 그 주에 이미 ${maxOf(mid)}회 예약돼 있어요 (주 최대 ${maxOf(mid)}회)`;
 function fixedOn(d){
   const out = [];
   if (isHoliday(d) || centerClosed(d)) return out;   // 공휴일·휴관일엔 고정 수업이 안 잡혀요
@@ -742,7 +743,7 @@ function vSettings(){
     <div class="row"><div><label class="f">열리는 요일</label><select class="i" id="s_odow">${[1,2,3,4,5,6,0].map(i=>`<option value="${i}" ${Number(s.openDow??0)===i?'selected':''}>${DOW[i]}요일</option>`).join('')}</select></div>
     <div><label class="f">열리는 시각</label><input class="i" type="time" id="s_oat" value="${esc(s.openAt||'00:00')}"></div></div>
     <div class="hint">지금 예약 가능: ${openLimit() ? `${md(todayStr())} ~ ${md(openLimit())}` : '제한 없음'}</div>
-    <label class="f">한 회원 주당 최대 예약 (0 = 제한 없음)</label><input class="i" id="s_max" inputmode="numeric" value="${esc(s.maxPerWeek ?? 2)}">
+    <label class="f">한 회원 주당 최대 예약 (0 = 제한 없음 · 집중PT 회원은 2배)</label><input class="i" id="s_max" inputmode="numeric" value="${esc(s.maxPerWeek ?? 2)}">
     <div class="hint">월~일 기준이에요. 취소된 수업은 세지 않고, 완료·노쇼·당일취소는 세요.</div>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="s_afix" ${s.autoFix!==false?'checked':''} style="width:18px;height:18px" onchange="document.getElementById('cutwrap').style.display=this.checked?'none':''"> 전날 밤 12시에 스케줄 자동 픽스</label>
     <div class="hint">켜면 <b>취소</b>는 수업 전날 밤 12시까지만 돼요 (화요일 수업 → 월요일 밤까지). 당일엔 '취소 희망'만 보낼 수 있어요. 빈 자리 새 예약은 그대로 되고, 선생님은 관리자에서 언제든 수정할 수 있어요.</div>
@@ -890,7 +891,7 @@ function drawMList(q){
   const el = $('#mlist'); if (!el) return;
   const ms = Object.values(S.members).filter(m => !q || String(m.name).includes(q) || String(m.phone||'').includes(q))
     .sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko'));
-  el.innerHTML = ms.length ? ms.map(m=>`<button data-act="pickm" data-id="${m.id}" class="${S.sheet?.pick===m.id?'on':''}"><span>${esc(m.name)}</span><span class="hint" style="margin:0">${Number(S.settings.maxPerWeek)>0?`이번 주 ${weekCount(m.id, $('#nb_d')?.value || S.day, null)}/${Number(S.settings.maxPerWeek)} · `:''}남은 ${m.remaining??0}회</span></button>`).join('')
+  el.innerHTML = ms.length ? ms.map(m=>`<button data-act="pickm" data-id="${m.id}" class="${S.sheet?.pick===m.id?'on':''}"><span>${esc(m.name)}</span><span class="hint" style="margin:0">${Number(S.settings.maxPerWeek)>0?`이번 주 ${weekCount(m.id, $('#nb_d')?.value || S.day, null)}/${maxOf(m.id)} · `:''}남은 ${m.remaining??0}회</span></button>`).join('')
     : `<div class="hint" style="padding:12px">검색 결과가 없어요</div>`;
 }
 
