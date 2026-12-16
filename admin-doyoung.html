@@ -1018,7 +1018,7 @@ const A = {
       if (!ok){ el.disabled=false; return; } mid = ref.id;
     }
     if (!mid){ el.disabled=false; return toast('회원을 골라 주세요'); }
-    const ok = await save(()=>S.db.collection('bookings').add({ memberId:mid, date:d, time:t, status:'booked', deducted:false, reminded:false, note, createdAt:Date.now() }));
+    const ok = await save(()=>S.db.collection('bookings').add({ memberId:mid, date:d, time:t, status:'booked', deducted:false, reminded:false, note, createdAt:Date.now(), ...(S.members[mid]?.half ? { half:true } : {}) }));
     if (!ok){ el.disabled=false; return; }
     closeSheet(); S.day = d; S.weekStart = mondayOf(d); render();
     toast(`${md(d)}(${DOW[dow(d)]}) ${t} 예약했어요 · 이번 주 ${weekCount(mid,d,null)}회째`);
@@ -1200,7 +1200,7 @@ const A = {
         ${waitsAt(ob.date,ob.time).length?`<div class="alert" style="margin-top:14px">🔔 원래 시간 ${bkWhen(ob)}에 대기자 ${waitsAt(ob.date,ob.time).length}명이 있어요.<button data-act="waitsheet" data-date="${ob.date}" data-time="${ob.time}">대기 보기 ›</button></div>`:''}`, { kind:'share', txt });
       render(); return;
     }
-    if (!await save(()=>S.db.collection('bookings').add({ memberId:w.memberId, date:w.date, time:w.time, status:'booked', deducted:false, reminded:false, note:'대기→예약', createdAt:Date.now() }))) return;
+    if (!await save(()=>S.db.collection('bookings').add({ memberId:w.memberId, date:w.date, time:w.time, status:'booked', deducted:false, reminded:false, note:'대기→예약', createdAt:Date.now(), ...(S.members[w.memberId]?.half ? { half:true } : {}) }))) return;
     await save(()=>S.db.doc('waits/'+w.id).delete());
     const txt = fill(S.settings.waitOkTpl, w), rest = waitsAt(w.date,w.time).filter(x=>x.id!==w.id).length;
     openSheet(`<button class="x" data-act="close">×</button><h3>예약 확정했어요</h3>
