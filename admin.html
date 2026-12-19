@@ -317,10 +317,12 @@ function blockSheet(date, time){
     <div class="row" style="margin-top:6px;flex-wrap:wrap">${['식사','운동','블로그','공부','병원','오티'].map(x=>`<button class="btn" style="flex:1 0 28%" data-act="dbl" data-v="${x}">${x}</button>`).join('')}</div>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="db_h" checked style="width:18px;height:18px"> 회원에게는 '마감'으로 보이기</label>
     <div class="hint">끄면 회원에게도 이유가 그대로 보여요 (예: 🔒 회의).</div>
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="db_w" style="width:18px;height:18px"> 🔁 매주 같은 요일·시간에 반복</label>
     <button class="btn pri block" style="margin-top:14px" data-act="adddb">막기</button>
     <h4>앞으로 막아 둔 시간</h4>
     ${list.length ? list.map(b=>`<div class="offrow"><span>${md(b.date)}(${DOW[dow(b.date)]}) ${b.from}${b.to?'~'+b.to:''} · ${esc(b.label)}${b.hide?' <span class="hint" style="margin:0">(회원: 마감)</span>':''}</span><button class="btn" data-act="deldb" data-raw="${esc(b.raw)}">해제</button></div>`).join('') : '<div class="hint">없어요.</div>'}
-    <div class="hint" style="margin-top:10px">매주 같은 시간은 설정 탭 '매주 막아 둘 시간'에서 막을 수 있어요.</div>`, { kind:'block' });
+    <h4>🔁 매주 막아 둔 시간</h4>
+    ${(S.settings.blockedSlots||[]).length ? (S.settings.blockedSlots||[]).map(k=>`<div class="offrow"><span>${blkLabel(k)}</span><button class="btn" data-act="delwb" data-raw="${esc(k)}">해제</button></div>`).join('') : '<div class="hint">없어요</div>'}`, { kind:'block' });
 }
 function parseBulk(txt){
   const have = new Set(Object.values(S.members).map(m => String(m.phone||'').replace(/\D/g,'')).filter(Boolean));
@@ -1154,6 +1156,18 @@ const A = {
     if (!d || !f) return toast('날짜와 시작 시간을 넣어 주세요');
     if (t && toMin(t) <= toMin(f)) return toast('끝 시간이 시작보다 늦어야 해요');
     const lab = ($('#db_l').value || '').replace(/\|/g, '').trim() || '개인 일정';
+    if ($('#db_w').checked) {   // 매주 반복: 그 요일의 해당 시간 칸들을 '매주 막아 둘 시간'에 넣어요
+      const g = rawGrid(d), ts = t ? g.filter(x => toMin(x) >= toMin(f) && toMin(x) < toMin(t)) : [f];
+      if (!ts.length) return toast('그 사이에 시간표 칸이 없어요');
+      const have = new Set((S.settings.blockedSlots||[]).map(k => String(k).split('|')[0]));
+      const add = ts.filter(x => !have.has(`${dow(d)}-${x}`)).map(x => `${dow(d)}-${x}|${lab}${$('#db_h').checked ? '|1' : ''}`);
+      if (!add.length) return toast('이미 매주 막혀 있는 시간이에요');
+      el.disabled = true;
+      const s2 = { ...S.settings, blockedSlots: [...(S.settings.blockedSlots||[]), ...add] };
+      if (await save(()=>S.db.doc('app/settings').set(s2))) { S.settings = s2; toast(`매주 ${DOW[dow(d)]} ${add.map(x=>x.split("|")[0].split("-")[1]).join(', ')} 막았어요 · 이미 잡힌 수업은 그대로 있어요`); S.day = d; S.weekStart = mondayOf(d); render(); blockSheet(d, ''); }
+      else el.disabled = false;
+      return;
+    }
     const entry = `${d} ${f}${t ? '~' + t : ''}|${lab}${$('#db_h').checked ? '|1' : ''}`;
     const hit = onDate(d).filter(b => active(b) && (t ? toMin(b.time) >= toMin(f) && toMin(b.time) < toMin(t) : b.time === f));
     el.disabled = true;
@@ -1161,6 +1175,10 @@ const A = {
       toast(hit.length ? `막았어요 · 그 시간에 이미 예약 ${hit.length}건이 있어요. 따로 옮기거나 취소해 주세요` : `${md(d)} ${f}${t ? '~' + t : ''} 막았어요`);
       S.day = d; S.weekStart = mondayOf(d); render(); blockSheet(d, '');
     } else el.disabled = false;
+  },
+  async delwb(el){
+    const raw = el.dataset.raw, s2 = { ...S.settings, blockedSlots: (S.settings.blockedSlots||[]).filter(x => x !== raw) };
+    if (await save(()=>S.db.doc('app/settings').set(s2))) { S.settings = s2; toast('매주 막기를 해제했어요'); render(); blockSheet(S.day, ''); }
   },
   async deldb(el){
     const raw = el.dataset.raw;
