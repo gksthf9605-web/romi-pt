@@ -599,7 +599,7 @@ function vSchedule(){
       const wn = waitsAt(d,tm).length, bl = blockedAt(d, tm);
       h += bl ? `<button class="empty" style="border-style:solid;color:var(--sub);font-weight:700" data-act="blocks" data-date="${d}">🔒 ${esc(bl.label)}${bl.hide?' <span style="font-weight:500">· 회원에겐 마감</span>':''}</button>${wn && !past(tm) ? `<button class="empty" style="border-color:var(--acc);color:var(--acc);font-weight:700;margin-top:6px" data-act="waitsheet" data-date="${d}" data-time="${tm}">🙋 ${blkReqN(d,tm)?`변경 신청 ${blkReqN(d,tm)}명`:''}${blkReqN(d,tm)&&wn-blkReqN(d,tm)?' · ':''}${wn-blkReqN(d,tm)?`대기 ${wn-blkReqN(d,tm)}명`:''} ›</button>` : ''}`
         : wn && !past(tm) ? `<button class="empty" style="border-color:var(--acc);color:var(--acc);font-weight:700" data-act="waitsheet" data-date="${d}" data-time="${tm}">🔔 자리 남 · 대기 ${wn}명</button>`
-        : `<button class="empty ${past(tm)?'past':''}" data-act="newbk" data-time="${tm}">＋ 비어 있음</button>`;
+        : `<button class="empty ${past(tm)?'past':''}" data-act="newbk" data-time="${tm}">＋ 비어 있음</button>${(()=>{ const ei = eveIdx(d, tm); return ei >= 0 && (((S.settings.dateExt||{})[d])||[]).includes(ei) && !past(tm) ? `<button class="qd ex on" style="margin-top:4px" data-act="ext" data-i="${ei}">60분 ✓ · 눌러서 해제</button>` : ''; })()}`;
     }
     h += `</div>`;
   }
