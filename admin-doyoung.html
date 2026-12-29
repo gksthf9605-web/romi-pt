@@ -823,10 +823,26 @@ function agoStr(at){
   if (ds === addDays(todayStr(), -1)) return '어제 ' + hm;
   return `${md(ds)}(${DOW[dow(ds)]}) ${hm}`;
 }
+const MLOG_CAT = [['all','전체'],['vac','빈자리'],['wait','대기 확정'],['move','시간 변경'],['day','아침 수업'],['etc','기타']];
+const mlogCat = x => /자리가 났어요/.test(x.title) ? 'vac' : /대기하신 수업이 확정/.test(x.title) ? 'wait' : /시간이 (변경|바뀌)/.test(x.title) ? 'move' : /PT 수업이 있어요/.test(x.title) ? 'day' : 'etc';
+const MLOG_RES = { ok:'<span class="chip c-ok">✅ 보냄</span>', off:'<span class="chip c-canceled">🔕 알림 꺼짐</span>', bad:'<span class="chip c-noshow">⚠️ 실패</span>' };
+async function mlogSheet(){
+  const f = S.mlogF || 'all';
+  const tabs = `<div class="row" style="margin:6px 0 10px"><button class="btn" data-act="logopen">나에게 온 알림</button><button class="btn pri">회원님께 보낸 알림</button></div>`;
+  if (!R.mlog) { openSheet(`<button class="x" data-act="close">×</button><h3>📬 알림 목록</h3>${tabs}<div class="hint">불러오는 중…</div>`, { kind:'mlog' });
+    try { R.mlog = await API('adminPushLog', R.tok); } catch(e) { R.mlog = []; toast(e.message); } }
+  const L = R.mlog.filter(x => f === 'all' || mlogCat(x) === f);
+  openSheet(`<button class="x" data-act="close">×</button><h3>📬 알림 목록</h3>${tabs}
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${MLOG_CAT.map(([k,l])=>`<button class="btn sm ${f===k?'pri':''}" data-act="mlogf" data-f="${k}">${l}</button>`).join('')}<button class="btn sm" data-act="mlogre" title="새로고침">↻</button></div>
+    <div class="sub">회원님 폰으로 보낸 알림이에요. 최근 200건까지 보여요. '✅ 보냄'은 알림 서버까지 보낸 거라, 폰이 꺼져 있으면 늦게 뜰 수 있어요.</div>
+    ${L.length ? L.map(x => `<div class="lgi"><span class="tm">${agoStr(x.at)} · ${x.src==='manual'?'선생님이 보냄':'자동'}</span> ${MLOG_RES[x.res]||''}<b>${esc(x.name)} · ${esc(x.title)}</b><div class="lgb">${esc(x.body)}</div></div>`).join('')
+      : '<div class="notice">아직 기록이 없어요. 이 기능을 올린 뒤부터 쌓여요.</div>'}`, { kind:'mlog' });
+}
 function logSheet(keep){
   const L = R.log || [], seenBefore = keep && S.sheet ? S.sheet.seen : (R.seen||0);
   openSheet(`<button class="x" data-act="close">×</button>
     <h3>📬 알림 목록</h3>
+    <div class="row" style="margin:6px 0 10px"><button class="btn pri">나에게 온 알림</button><button class="btn" data-act="mlogopen">회원님께 보낸 알림</button></div>
     <div class="sub">회원 예약·취소·변경·대기 소식이에요. 최근 100건까지 보여요.</div>
     ${L.length ? L.map(x => `<div class="lgi ${x.at > seenBefore ? 'new' : ''}"><span class="tm">${agoStr(x.at)}</span><b>${esc(x.title)}</b><div class="lgb">${esc(x.body)}</div></div>`).join('')
       : '<div class="notice">아직 알림이 없어요.</div>'}`, { kind:'log', seen: seenBefore });
@@ -891,7 +907,8 @@ function newBookingSheet(time){
     </div>
     <label class="f">메모 (선택)</label><input class="i" id="nb_note">
     <button class="btn pri block" style="margin-top:16px" data-act="createbk">예약하기</button>
-    <button class="link" data-act="blockhere">⏸ 대신 이 시간 막기 (개인 일정)</button>`,
+    <button class="link" data-act="blockhere">⏸ 대신 이 시간 막기 (개인 일정)</button>
+    <button class="btn block" style="margin-top:8px" data-act="vacopen">📣 이 시간 빈자리 알림 보내기</button>`,
     { kind:'new', pick:null, newMode:!hasM });
   drawMList('');
 }
@@ -1309,6 +1326,39 @@ const A = {
   },
   delblk(el){ S.blkDraft.splice(Number(el.dataset.i), 1); drawBlk(); },
   logopen(){ logSheet(); },
+  mlogopen(){ mlogSheet(); },
+  mlogf(el){ S.mlogF = el.dataset.f; mlogSheet(); },
+  mlogre(){ R.mlog = null; mlogSheet(); },
+  async vacopen(){
+    const d = $('#nb_d')?.value || S.day, t = $('#nb_t')?.value;
+    if (!d || !t) return toast('날짜와 시간을 골라 주세요');
+    let r; try { r = await API('adminVacancyTargets', R.tok, d, t); } catch(e) { return toast(e.message); }
+    if (r.taken) return toast('그 시간은 이미 수업이 잡혀 있어요');
+    const K = { wait:'대기', avail:'가능 시간' };
+    let wn = 0;
+    openSheet(`<button class="x" data-act="close">×</button><h3>📣 빈자리 알림 보내기</h3>
+      <div class="sub"><b>${md(d)}(${DOW[dow(d)]}) ${t}</b> 자리가 났다고 알려요. 먼저 예약하는 분이 가져가요.</div>
+      ${r.list.length ? `<div class="sub" style="margin-top:8px">보낼 회원 ${r.list.length}명</div>` + r.list.map(x => `<label class="offrow" style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="vacm" value="${esc(x.id)}" ${x.push?'checked':''} style="width:18px;height:18px">
+        <span style="flex:1">${esc(x.name)}</span><span class="chip">${x.kind==='wait' ? `대기 ${++wn}순위` : K[x.kind]}</span>${x.push?'':'<span class="chip c-canceled">🔕 알림 꺼짐</span>'}</label>`).join('')
+        + `<div class="hint">남은 횟수가 없는 분, 그 주 예약이 꽉 찬 분은 빼고 보여요. 🔕 표시된 분은 알림을 못 받으니 카톡으로 알려 주세요.</div>
+        <button class="btn pri block" style="margin-top:12px" data-act="vacsend" data-d="${d}" data-t="${t}">보내기</button>`
+      : `<div class="notice" style="margin-top:10px">보낼 회원이 없어요. 이 시간에 대기한 분도, 가능 시간이 맞는 분도 없어요.</div>`}`, { kind:'vac' });
+  },
+  async vacsend(el){
+    const d = el.dataset.d, t = el.dataset.t, ids = [...document.querySelectorAll('.vacm:checked')].map(x => x.value);
+    if (!ids.length) return toast('보낼 회원을 골라 주세요');
+    el.disabled = true;
+    let r; try { r = await API('adminVacancySend', R.tok, d, t, ids); } catch(e) { el.disabled = false; return toast(e.message); }
+    R.mlog = null;
+    const miss = [...r.off, ...r.bad];
+    openSheet(`<button class="x" data-act="close">×</button><h3>📣 보냈어요</h3><div class="sub">${md(d)}(${DOW[dow(d)]}) ${t} 빈자리</div>
+      <div class="offrow"><span>✅ 보냄</span><b>${r.ok.length}명</b></div>
+      ${r.off.length ? `<div class="offrow"><span>🔕 알림 꺼짐 (못 받음)</span><b>${r.off.map(x=>esc(x.name)).join(', ')}</b></div>` : ''}
+      ${r.bad.length ? `<div class="offrow"><span>⚠️ 실패</span><b>${r.bad.map(x=>esc(x.name)).join(', ')}</b></div>` : ''}
+      ${miss.map(x => `<button class="btn block" style="margin-top:6px" data-act="vaccopy" data-id="${esc(x.id)}" data-d="${d}" data-t="${t}">카톡 문구 복사 (${esc(x.name)})</button>`).join('')}
+      <button class="link" data-act="mlogopen">보낸 알림 기록 보기</button>`, { kind:'vac' });
+  },
+  vaccopy(el){ copy(fill(S.settings.waitTpl, { memberId: el.dataset.id, date: el.dataset.d, time: el.dataset.t })); },
   tcopy(el){ copy(el.dataset.u); },
   async tadd(){
     const name = $('#nt_name').value.trim(), id = $('#nt_id').value.trim().toLowerCase(), pw = $('#nt_pw').value;
