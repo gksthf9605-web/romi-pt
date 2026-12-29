@@ -656,6 +656,9 @@ function vMembers(){
   const joined = ms.filter(m => m.hasPin), nopush = joined.filter(m => !m.hasPush);
   h += `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px"><span>가입 ${joined.length}명 중 <b>🔕 ${nopush.length}명</b> 알림 안 켬</span>
     ${nopush.length ? `<button class="btn ${S.mfilter==='nopush'?'pri':''}" style="flex:none" data-act="mfilter">${S.mfilter==='nopush'?'전체 보기':'🔕만 보기'}</button>` : ''}</div>`;
+  const wk = mondayOf(todayStr()), noweek = ms.filter(m => (Number(m.remaining)||0) > 0 && !weekCount(m.id, todayStr(), null));
+  h += `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px"><span>이번 주(${md(wk)}~${md(addDays(wk,6))}) <b>📭 ${noweek.length}명</b> 예약 없음</span>
+    ${noweek.length ? `<button class="btn ${S.mfilter==='noweek'?'pri':''}" style="flex:none" data-act="mfilter" data-f="noweek">${S.mfilter==='noweek'?'전체 보기':'📭만 보기'}</button>` : ''}</div>`;
   if (S.mfilter==='nopush' && nopush.length) { h += `<div class="sec">🔕 알림 안 켠 회원 ${nopush.length}명</div><div class="hint" style="margin:-4px 0 8px">이분들은 아침 수업 알림·빈자리 알림을 못 받아요. 앱에서 🔔를 눌러 알림을 켜 달라고 안내해 주세요.</div>`; }
   const row = m => {
     const r = Number(m.remaining)||0, u = upcoming(m.id);
@@ -667,6 +670,7 @@ function vMembers(){
   h += `<div class="row" style="margin:0 0 6px"><input class="i" id="mfq" type="search" placeholder="🔍 이름·전화번호 검색" value="${esc(S.mq||'')}" autocomplete="off">
     <select class="i" id="msort" style="flex:none;width:auto">${MSORT.map(([v,l])=>`<option value="${v}" ${(S.msort||'name')===v?'selected':''}>${l}</option>`).join('')}</select></div>`;
   setTimeout(filterMRows, 0);
+  if (S.mfilter==='noweek' && noweek.length) { h += `<div class="sec">📭 이번 주 예약 없는 회원 ${noweek.length}명</div><div class="hint" style="margin:-4px 0 8px">이번 주에 지난 수업·잡힌 수업이 하나도 없는 분이에요. 남은 횟수가 0회인 분은 빼고 보여요.</div><div id="mrows">${noweek.map(m => row(m)).join('')}</div>`; return h; }
   if (S.mfilter==='nopush' && nopush.length) return h + `<div id="mrows">${nopush.map(row).join('')}</div>`;
   if (low.length && (S.msort||'name')==='name') h += `<div id="mlow"><div class="sec">재등록 상담 필요 (남은 7회 이하)</div>${low.map(row).join('')}</div>`;
   h += `<div class="sec" id="mcnt">전체 회원 ${ms.length}명</div><div id="mrows">${ms.map(row).join('')}</div>`;
@@ -1315,7 +1319,7 @@ const A = {
     const pw = prompt(`${el.dataset.n}쌤 관리자 새 비밀번호 (4자 이상)`); if (!pw) return;
     try { await API('adminTrainerPw', R.tok, el.dataset.id, pw); toast('바꿨어요. 새 비밀번호를 전달해 주세요'); } catch(e){ toast(errMsg(e)); }
   },
-  mfilter(){ S.mfilter = S.mfilter==='nopush' ? '' : 'nopush'; render(); },
+  mfilter(el){ const f = (el && el.dataset.f) || 'nopush'; S.mfilter = S.mfilter===f ? '' : f; render(); },
   pushopen(){ PT.Push.openPanel(); },
   async login(){
     const pw = $('#lg_pw').value; if (!pw) return;
