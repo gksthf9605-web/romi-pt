@@ -251,7 +251,12 @@ function render(){
       <div class="hint" style="margin-top:8px">아픈 곳이 있으면 어디가 어떤지 카톡으로도 알려 주세요. 오늘 수업에 맞춰 준비할게요!</div></div>` : ''}
     ${M.cdDone === 1 ? `<div class="card" style="text-align:center">고마워요! 💜 ${esc(v.trainer)}쌤에게 전달했어요. 이따 만나요!</div>` : ''}
     ${v.fbAsk && !M.fbDone ? `<div class="card" style="border-color:var(--acc);background:var(--acc-soft)"><b>💬 어제 수업 어떠셨나요?</b>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${[['good','😊 좋았어요'],['hard','😮‍💨 힘들었어요'],['pain','🤕 아픈 곳이 있었어요']].map(([k,l])=>`<button class="btn sm" data-act="fb" data-id="${v.fbAsk.id}" data-v="${k}">${l}</button>`).join('')}</div>
+      ${M.fbJ !== v.fbAsk.id ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">${[['good','😊 좋았어요',''],['hard','😮‍💨 힘들었어요',''],['sore','💪 근육이 뻐근해요','알이 배긴 느낌'],['joint','🤕 관절이 아파요','시큰·찌릿한 느낌']].map(([k,l,d])=>`<button class="btn" style="display:block;height:auto;padding:10px 6px;line-height:1.3;text-align:center" data-act="fb" data-id="${v.fbAsk.id}" data-v="${k}">${l}${d?`<small style="display:block;font-size:11px;color:var(--sub);font-weight:500;margin-top:2px">${d}</small>`:''}</button>`).join('')}</div>`
+      : `<div style="margin-top:8px;font-weight:700">어디가 아프셨어요? <span style="font-size:12px;color:var(--sub);font-weight:500">(여러 개 · 안 골라도 돼요)</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${['목','어깨','허리','골반','무릎','발목','손목','기타'].map(x=>`<button class="btn sm ${(M.fbP||[]).includes(x)?'pri':''}" data-act="fbpart" data-v="${x}">${x}</button>`).join('')}</div>
+      ${(M.fbP||[]).includes('기타') ? `<input class="i" id="fb_etc" maxlength="20" placeholder="예: 오른쪽 팔꿈치" value="${esc(M.fbEtc||'')}" style="margin-top:8px">` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="fbback">‹ 다시 고르기</button><button class="btn pri" data-act="fbjoint" data-id="${v.fbAsk.id}">선생님께 보내기</button></div>
+      <div class="hint" style="margin-top:6px">다음 수업 전에 선생님이 확인하고 준비할게요.</div>`}
       <div class="hint" style="margin-top:8px">추가로 피드백 사항이 있으면 카톡으로 남겨 주세요. 다음 수업 때 큰 도움이 돼요!</div></div>` : ''}
     ${M.fbDone === 1 ? `<div class="card" style="text-align:center">감사합니다! 💜 ${esc(v.trainer)}쌤에게 전달했어요.</div>` : ''}
     ${v.notice && noticeSeen() !== v.notice.id ? `<div class="card" style="border-color:var(--acc);background:var(--acc-soft);position:relative"><button class="link" data-act="noticex" data-id="${esc(v.notice.id)}" style="position:absolute;top:10px;right:12px;font-size:18px;text-decoration:none;color:var(--mut,#888)" aria-label="닫기">✕</button>
@@ -388,7 +393,7 @@ function vMine(){
     : `<div class="empty">예약된 수업이 없어요.<br><button class="btn pri" style="margin-top:10px" data-act="tab" data-t="book">예약하러 가기</button></div>`;
   const ww = v.waits.filter(w => !w.free && !w.req);
   if (ww.length) h += `<div class="sec">대기 중</div>` + ww.map(w => `<div class="card"><b>${when(w.date,w.time)}</b> <span class="chip w">대기</span>
-      <div class="hint">자리가 나면 여기에 '자리가 났어요'로 떠요.</div><div class="row"><button class="btn" data-act="unwait" data-id="${w.id}">대기 취소</button></div></div>`).join('');
+      <div class="hint">자리가 나면 대기 순서대로 자동으로 예약돼요.</div><div class="row"><button class="btn" data-act="unwait" data-id="${w.id}">대기 취소</button></div></div>`).join('');
   const rqs = v.waits.filter(w => !w.free && w.req);
   if (v.swapsOut.length || rqs.length) h += `<div class="sec">보낸 변경 요청</div>` + rqs.map(w => `<div class="card">
       ${w.fromDate ? `내 <b>${when(w.fromDate,w.fromTime)}</b> ↔ ` : ''}<b>${when(w.date,w.time)}</b>
@@ -409,7 +414,16 @@ const H = {
     const v = await act('memberCondition', el.dataset.id, el.dataset.v);
     if (v) { M.cdDone = 1; render(); setTimeout(() => { M.cdDone = 2; render(); }, 4000); }
   },
+  fbpart(el){ const x = el.dataset.v, e = $('#fb_etc'); if (e) M.fbEtc = e.value; M.fbP = M.fbP || []; M.fbP = M.fbP.includes(x) ? M.fbP.filter(y => y !== x) : [...M.fbP, x]; render(); },
+  fbback(){ M.fbJ = null; M.fbP = []; M.fbEtc = ''; render(); },
+  async fbjoint(el){
+    const e = $('#fb_etc'), etc = (e ? e.value : M.fbEtc || '').trim();
+    const parts = (M.fbP || []).map(x => x === '기타' ? (etc || '기타') : x);
+    const v = await act('memberFeedback', el.dataset.id, 'joint', parts);
+    if (v) { M.fbJ = null; M.fbP = []; M.fbEtc = ''; M.fbDone = 1; render(); setTimeout(() => { M.fbDone = 2; render(); }, 4000); }
+  },
   async fb(el){
+    if (el.dataset.v === 'joint') { M.fbJ = el.dataset.id; M.fbP = []; M.fbEtc = ''; render(); return; }
     const v = await act('memberFeedback', el.dataset.id, el.dataset.v);
     if (v) { M.fbDone = 1; render(); setTimeout(() => { M.fbDone = 2; render(); }, 4000); }
   },
@@ -439,7 +453,7 @@ const H = {
     const L = ['예약하기','변경·취소','대기·변경 요청','수업 전후 알림','그 밖의 알림'];
     openSheet(`<h3>📖 ${first ? '가입을 축하해요! 사용법을 확인해 보세요' : '사용법'}</h3>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px">${L.map((l,i)=>`<button class="btn sm ${n===i+1?'pri':''}" data-act="howto" data-n="${i+1}">${i+1}. ${l}</button>`).join('')}</div>
-      <img class="gimg" src="guide/howto-${n}.webp" alt="사용법 ${n}. ${L[n-1]}">
+      <img class="gimg" src="guide/howto-${n}.webp?v=1221" alt="사용법 ${n}. ${L[n-1]}">
       <div class="row" style="margin-top:12px">${n>1?`<button class="btn" data-act="howto" data-n="${n-1}">‹ 이전</button>`:'<button class="btn" data-act="close">닫기</button>'}
       ${n<L.length?`<button class="btn pri" data-act="howto" data-n="${n+1}">다음 ›</button>`:'<button class="btn pri" data-act="close">다 봤어요</button>'}</div>`);
     const pn = $('#pn'); if (pn) pn.scrollTop = 0;
@@ -520,7 +534,7 @@ const H = {
   async docancel(el){ closeSheet(); const v = await act('memberCancel', el.dataset.id); if (v) toast('취소했어요'); },
   async wait(el){
     openSheet(`<h3>대기할까요?</h3><div class="sub"><b>${when(M.day, el.dataset.t)}</b></div>
-      <div class="hint">자리가 나면 <b>알림</b>으로 알려 드리고, '내 예약'에도 '자리가 났어요'로 떠요. 대기하신 분들께 같이 알림이 가니 <b>먼저 예약하는 분</b>이 가져가요.</div>
+      <div class="hint">자리가 나면 <b>대기한 순서대로 첫 번째 분 수업으로 자동 확정</b>되고 알림이 가요. 남은 횟수가 없거나 그 주 예약이 꽉 찬 분은 건너뛰어요. 수업 4시간 전부터는 자동 확정 대신 "자리가 났어요" 알림만 가요.</div>
       <div class="row"><button class="btn" data-act="close">아니요</button><button class="btn pri" data-act="dowait" data-t="${el.dataset.t}">대기 신청</button></div>`);
   },
   async dowait(el){ closeSheet(); const v = await act('memberWait', M.day, el.dataset.t); if (v) toast('대기에 올렸어요'); },
